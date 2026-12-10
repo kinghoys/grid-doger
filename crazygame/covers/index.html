@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grid Dodger 3D — CrazyGames Cover Page &amp; Media Kit</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #070b18;
+      --card: rgba(15, 23, 42, 0.85);
+      --border: rgba(56, 189, 248, 0.22);
+      --cyan: #38bdf8;
+      --gold: #facc15;
+      --emerald: #34d399;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(14, 165, 233, 0.16), transparent 40%),
+        radial-gradient(circle at 82% 18%, rgba(168, 85, 247, 0.14), transparent 42%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 28px 20px 60px;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+    .hero {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 22px 26px;
+      border-radius: 20px;
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(30, 41, 59, 0.86));
+      border: 1px solid var(--border);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      margin-bottom: 26px;
+    }
+    .hero h1 {
+      font-size: clamp(24px, 3vw, 34px);
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      background: linear-gradient(90deg, #f8fafc, #38bdf8, #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero p { color: var(--muted); font-size: 14px; margin-top: 6px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      background: rgba(52, 211, 153, 0.14);
+      color: var(--emerald);
+      border: 1px solid rgba(52, 211, 153, 0.3);
+    }
+    .section-title {
+      font-size: 18px;
+      font-weight: 800;
+      margin: 28px 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .section-title span { color: var(--muted); font-size: 13px; font-weight: 600; }
+    .covers-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 18px;
+      align-items: start;
+    }
+    .asset-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+    }
+    .media-stage {
+      position: relative;
+      background: #020617;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .media-stage img,
+    .media-stage video {
+      width: 100%;
+      height: auto;
+      display: block;
+      object-fit: cover;
+    }
+    .hover-card .media-stage video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.22s ease;
+    }
+    .hover-card:hover .media-stage video {
+      opacity: 1;
+    }
+    .hover-hint {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      background: rgba(2, 6, 23, 0.8);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 4px 9px;
+      border-radius: 999px;
+      pointer-events: none;
+    }
+    .asset-meta {
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .asset-meta strong { display: block; font-size: 14px; }
+    .asset-meta small { color: var(--muted); font-size: 12px; }
+    .btn {
+      text-decoration: none;
+      padding: 8px 13px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #020617;
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+      white-space: nowrap;
+    }
+    .videos-grid {
+      display: grid;
+      grid-template-columns: 1.6fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 820px) {
+      .videos-grid { grid-template-columns: 1fr; }
+    }
+    .checklist {
+      margin-top: 26px;
+      padding: 18px 22px;
+      border-radius: 16px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px 18px;
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+    .checklist div::before { content: "✓ "; color: var(--emerald); font-weight: 900; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <div>
+        <h1>GRID DODGER 3D — CrazyGames Cover Page</h1>
+        <p>Unified Storefront Artwork &amp; Silent 1080p Preview Videos (hover cards below to simulate CrazyGames thumbnail-to-video playback)</p>
+      </div>
+      <div class="badges">
+        <span class="pill">3 Covers Verified</span>
+        <span class="pill">2 Silent Videos Verified</span>
+        <span class="pill">SDK v3 ZIP Ready</span>
+      </div>
+    </div>
+
+    <div class="section-title">1. Storefront Cover Images <span>(Hover Landscape or Portrait to preview video transition)</span></div>
+    <div class="covers-grid">
+      <div class="asset-card hover-card" onmouseenter="this.querySelector('video').play()" onmouseleave="const v=this.querySelector('video'); v.pause(); v.currentTime=0;">
+        <div class="media-stage" style="aspect-ratio:16/9;">
+          <img src="cover_landscape_1920x1080.png" alt="Grid Dodger 3D Landscape Cover 1920x1080" />
+          <video src="preview_landscape_1920x1080.mp4" muted loop playsinline preload="metadata"></video>
+          <span class="hover-hint">Hover for Preview</span>
+        </div>
+        <div class="asset-meta">
+          <div>
+            <strong>Landscape Cover (16:9)</strong>
+            <small>1920 × 1080 px • PNG</small>
+          </div>
+          <a class="btn" href="cover_landscape_1920x1080.png" download>Download</a>
+        </div>
+      </div>
+
+      <div class="asset-card hover-card" onmouseenter="this.querySelector('video').play()" onmouseleave="const v=this.querySelector('video'); v.pause(); v.currentTime=0;">
+        <div class="media-stage" style="aspect-ratio:2/3; max-height:420px; margin:0 auto;">
+          <img src="cover_portrait_800x1200.png" alt="Grid Dodger 3D Portrait Cover 800x1200" />
+          <video src="preview_portrait_1080x1620.mp4" muted loop playsinline preload="metadata"></video>
+          <span class="hover-hint">Hover for Preview</span>
+        </div>
+        <div class="asset-meta">
+          <div>
+            <strong>Portrait Cover (2:3)</strong>
+            <small>800 × 1200 px • PNG</small>
+          </div>
+          <a class="btn" href="cover_portrait_800x1200.png" download>Download</a>
+        </div>
+      </div>
+
+      <div class="asset-card">
+        <div class="media-stage" style="aspect-ratio:1/1; max-height:420px; margin:0 auto;">
+          <img src="cover_square_800x800.png" alt="Grid Dodger 3D Square Cover 800x800" />
+        </div>
+        <div class="asset-meta">
+          <div>
+            <strong>Square Cover (1:1)</strong>
+            <small>800 × 800 px • PNG</small>
+          </div>
+          <a class="btn" href="cover_square_800x800.png" download>Download</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-title">2. Mandatory Silent Preview Videos <span>(15–20s • No Audio • Opening Cover Frame)</span></div>
+    <div class="videos-grid">
+      <div class="asset-card">
+        <div class="media-stage" style="aspect-ratio:16/9;">
+          <video src="preview_landscape_1920x1080.mp4" controls muted loop playsinline></video>
+        </div>
+        <div class="asset-meta">
+          <div>
+            <strong>Landscape Video (16:9 • 1080p)</strong>
+            <small>1920 × 1080 px • Silent MP4</small>
+          </div>
+          <a class="btn" href="preview_landscape_1920x1080.mp4" download>Download MP4</a>
+        </div>
+      </div>
+
+      <div class="asset-card">
+        <div class="media-stage" style="aspect-ratio:2/3; max-height:480px; margin:0 auto;">
+          <video src="preview_portrait_1080x1620.mp4" controls muted loop playsinline></video>
+        </div>
+        <div class="asset-meta">
+          <div>
+            <strong>Portrait Video (2:3 • 1080p)</strong>
+            <small>1080 × 1620 px • Silent MP4</small>
+          </div>
+          <a class="btn" href="preview_portrait_1080x1620.mp4" download>Download MP4</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="checklist">
+      <div>Unified twilight citadel &amp; neon-cyan grid style across all 3 sizes</div>
+      <div>No borders, no "Play Now"/"New" badges, no store icons</div>
+      <div>Videos start directly on matching static cover frame</div>
+      <div>No sound track, no mouse cursor, no black bars, under 50 MB</div>
+    </div>
+  </div>
+</body>
+</html>

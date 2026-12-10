@@ -1,0 +1,1380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grid Dodger AI 3D — From-Scratch Double-DQN</title>
+  <style>
+    :root {
+      --bg-top: #f2f7fd;
+      --bg-bottom: #dce8f7;
+      --panel-bg: rgba(255, 255, 255, 0.84);
+      --card-bg: rgba(248, 251, 255, 0.92);
+      --border: rgba(14, 116, 144, 0.18);
+      --text: #0f172a;
+      --muted: #475569;
+      --cyan: #0284c7;
+      --cyan-glow: #22d3ee;
+      --green: #059669;
+      --amber: #d97706;
+      --red: #dc2626;
+      --purple: #7c3aed;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      background: radial-gradient(circle at 38% 42%, var(--bg-top) 0%, var(--bg-bottom) 100%);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 390px;
+      width: 100%;
+      height: 100%;
+    }
+
+    .stage-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    #three-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    #three-canvas:active {
+      cursor: grabbing;
+    }
+
+    .floating-header {
+      position: absolute;
+      top: 16px;
+      left: 18px;
+      right: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .brand-pill {
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 9px 15px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+      pointer-events: auto;
+    }
+    .brand-pill h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .brand-pill span {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .header-right {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      pointer-events: auto;
+    }
+
+    .mode-badge {
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07);
+    }
+
+    .cam-btn {
+      padding: 7px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-bg);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .cam-btn:hover { background: #ffffff; }
+
+    .floating-footer {
+      position: absolute;
+      left: 18px;
+      bottom: 14px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 7px 13px;
+      font-size: 11px;
+      color: var(--muted);
+      box-shadow: 0 8px 22px rgba(15, 23, 42, 0.07);
+      pointer-events: none;
+    }
+
+    .sidebar {
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      border-left: 1px solid var(--border);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 11px 12px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+    }
+
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--cyan);
+      margin-bottom: 8px;
+    }
+
+    .btn-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .btn-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    button.ctrl {
+      border: none;
+      border-radius: 9px;
+      padding: 8px 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #fff;
+      cursor: pointer;
+      transition: transform 0.08s ease, filter 0.12s ease;
+    }
+    button.ctrl:hover { filter: brightness(1.07); }
+    button.ctrl:active { transform: scale(0.97); }
+    .btn-blue { background: #0284c7; }
+    .btn-green { background: #059669; }
+    .btn-purple { background: #7c3aed; }
+    .btn-amber { background: #d97706; }
+    .btn-slate { background: #334155; }
+    .btn-red { background: #dc2626; }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: 92px 1fr 78px;
+      align-items: center;
+      gap: 8px;
+      margin-top: 7px;
+      font-size: 11px;
+    }
+    .slider-row label { color: var(--muted); font-weight: 600; }
+    .slider-row span { text-align: right; font-family: Consolas, monospace; font-weight: 700; font-size: 11px; }
+    .slider-row input[type="range"] { width: 100%; accent-color: var(--cyan); }
+
+    .select-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+      font-size: 11px;
+    }
+    .select-row select {
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 4px 7px;
+      font-size: 11px;
+      background: #fff;
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .stat-box {
+      background: #fff;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 9px;
+      padding: 6px 8px;
+    }
+    .stat-k { font-size: 10px; color: var(--muted); font-weight: 600; }
+    .stat-v { font-size: 13px; font-family: Consolas, monospace; font-weight: 700; margin-top: 1px; }
+
+    canvas.panel-canvas {
+      width: 100%;
+      display: block;
+      border-radius: 9px;
+      background: #0f172a;
+    }
+
+    .toast {
+      position: absolute;
+      bottom: 52px;
+      left: 18px;
+      background: rgba(15, 23, 42, 0.9);
+      color: #f8fafc;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 12px;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <div class="stage-wrap">
+      <canvas id="three-canvas"></canvas>
+      <div class="floating-header">
+        <div class="brand-pill">
+          <h1>Grid Dodger AI 3D</h1>
+          <span>Pure NumPy Double-DQN From Scratch • Isometric Arena</span>
+        </div>
+        <div class="header-right">
+          <div id="mode-badge" class="mode-badge" style="color: var(--amber);">PAUSED</div>
+          <button class="cam-btn" id="btn-reset-cam">Reset View</button>
+        </div>
+      </div>
+      <div class="floating-footer">
+        Drag to orbit • Scroll to zoom • Red ⚠ tiles = incoming drops • Human mode: WASD / Arrows / Space
+      </div>
+      <div id="toast" class="toast"></div>
+    </div>
+
+    <aside class="sidebar">
+      <div class="card">
+        <div class="card-title">Training & Arena Controls</div>
+        <div class="btn-grid-3">
+          <button class="ctrl btn-blue" id="btn-train">Start Train</button>
+          <button class="ctrl btn-green" id="btn-eval">Watch AI</button>
+          <button class="ctrl btn-purple" id="btn-human">Human Play</button>
+        </div>
+        <div class="btn-grid-4">
+          <button class="ctrl btn-slate" id="btn-step">Step</button>
+          <button class="ctrl btn-red" id="btn-reset">Reset</button>
+          <button class="ctrl btn-slate" id="btn-save">Save</button>
+          <button class="ctrl btn-slate" id="btn-load">Load</button>
+        </div>
+
+        <div class="slider-row">
+          <label>Speed</label>
+          <input id="sl-speed" type="range" min="0" max="4" value="0" />
+          <span id="lbl-speed">1x Visual</span>
+        </div>
+        <div class="slider-row">
+          <label>Drop Every</label>
+          <input id="sl-interval" type="range" min="1" max="5" value="2" />
+          <span id="lbl-interval">2 ticks</span>
+        </div>
+        <div class="slider-row">
+          <label>Near-AI Drop</label>
+          <input id="sl-aim" type="range" min="0" max="100" step="5" value="100" />
+          <span id="lbl-aim">100%</span>
+        </div>
+        <div class="select-row">
+          <span style="color: var(--muted); font-weight: 600;">Grid & Mode:</span>
+          <div style="display:flex; gap:6px;">
+            <select id="sel-grid">
+              <option value="6">6×6</option>
+              <option value="8" selected>8×8</option>
+              <option value="10">10×10</option>
+              <option value="12">12×12</option>
+              <option value="16">16×16</option>
+            </select>
+            <select id="sel-mode">
+              <option value="airdrop" selected>3D Air-Drop</option>
+              <option value="cascade">2D Cascade</option>
+            </select>
+          </div>
+        </div>
+        <div class="select-row">
+          <span style="color: var(--muted); font-weight: 600;">Wave Pattern:</span>
+          <select id="sel-wave">
+            <option value="single" selected>Single Block (1)</option>
+            <option value="escalate">Escalate (1→2→3→4→All)</option>
+            <option value="2">2 Surrounding</option>
+            <option value="3">3 Surrounding</option>
+            <option value="4">4 Surrounding</option>
+            <option value="9">3×3 Surround (9)</option>
+            <option value="25">5×5 Surround (25)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Live Training Metrics & Rewards</div>
+        <div class="stats-grid">
+          <div class="stat-box"><div class="stat-k">Episode / Wave</div><div class="stat-v" id="st-ep">1 • 1 blk</div></div>
+          <div class="stat-box"><div class="stat-k">True Dodges / Best</div><div class="stat-v" id="st-dodged">0 / 0</div></div>
+          <div class="stat-box"><div class="stat-k">Waves / Avg Dodges</div><div class="stat-v" id="st-avg">0 • 0.0</div></div>
+          <div class="stat-box"><div class="stat-k">Epsilon / Loss</div><div class="stat-v" id="st-eps">1.00 / 0.00</div></div>
+          <div class="stat-box"><div class="stat-k">Last Step Reward</div><div class="stat-v" id="st-rew">+0.00</div></div>
+          <div class="stat-box"><div class="stat-k">Episode Score</div><div class="stat-v" id="st-eprew">+0.00</div></div>
+        </div>
+        <div id="st-reason" style="margin-top:6px; font-size:10px; color:var(--muted); font-family:Consolas,monospace;">Ready</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Live Neural Net Q-Values (How AI Thinks)</div>
+        <canvas id="q-canvas" class="panel-canvas" width="340" height="110"></canvas>
+        <div id="ai-thought" style="margin-top:6px; padding:6px 8px; border-radius:8px; background:#0f172a; color:#38bdf8; font-size:10.5px; font-family:Consolas,monospace; line-height:1.35;">Waiting for step...</div>
+      </div>
+
+      <div class="card" style="flex:1; display:flex; flex-direction:column;">
+        <div class="card-title">Learning Curve (True Dodges / Ep)</div>
+        <canvas id="chart-canvas" class="panel-canvas" width="340" height="175" style="flex:1;"></canvas>
+      </div>
+    </aside>
+  </div>
+
+  <script src="/vendor/three.min.js"></script>
+  <script>
+    // =========================================================================
+    // Procedural Textures (Glowing Warning Tile, Crate Face, Robot Visor)
+    // =========================================================================
+    function makeWarningTexture() {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext("2d");
+      ctx.clearRect(0, 0, 256, 256);
+
+      // Soft crimson glow fill
+      const g = ctx.createRadialGradient(128, 128, 12, 128, 128, 122);
+      g.addColorStop(0, "rgba(239, 68, 68, 0.42)");
+      g.addColorStop(1, "rgba(239, 68, 68, 0.08)");
+      ctx.fillStyle = g;
+      ctx.fillRect(10, 10, 236, 236);
+
+      // Dashed outer border
+      ctx.strokeStyle = "#f87171";
+      ctx.lineWidth = 8;
+      ctx.setLineDash([28, 16]);
+      ctx.strokeRect(18, 18, 220, 220);
+      ctx.setLineDash([]);
+
+      // Warning triangle + !
+      ctx.beginPath();
+      ctx.moveTo(128, 62);
+      ctx.lineTo(192, 178);
+      ctx.lineTo(64, 178);
+      ctx.closePath();
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = "#fecaca";
+      ctx.fillStyle = "rgba(220, 38, 38, 0.65)";
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 62px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("!", 128, 142);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function makeCrateTexture(baseHex, accentHex, withWarning) {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Inner recessed panel
+      ctx.fillStyle = accentHex;
+      ctx.fillRect(24, 24, 208, 208);
+
+      // Frame border & diagonal brace
+      ctx.strokeStyle = baseHex;
+      ctx.lineWidth = 18;
+      ctx.strokeRect(20, 20, 216, 216);
+
+      ctx.beginPath();
+      ctx.moveTo(30, 30);
+      ctx.lineTo(226, 226);
+      ctx.stroke();
+
+      if (withWarning) {
+        ctx.beginPath();
+        ctx.moveTo(128, 72);
+        ctx.lineTo(182, 170);
+        ctx.lineTo(74, 170);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(255,255,255,0.22)";
+        ctx.fill();
+        ctx.lineWidth = 7;
+        ctx.strokeStyle = "rgba(255,255,255,0.78)";
+        ctx.stroke();
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 52px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("!", 128, 138);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function makeVisorTexture(isHit) {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 140;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#0b1220";
+      ctx.fillRect(0, 0, 256, 140);
+
+      if (isHit) {
+        ctx.strokeStyle = "#f87171";
+        ctx.lineWidth = 12;
+        ctx.lineCap = "round";
+        // X eyes
+        for (const cx of [78, 178]) {
+          ctx.beginPath();
+          ctx.moveTo(cx - 18, 42); ctx.lineTo(cx + 18, 78);
+          ctx.moveTo(cx + 18, 42); ctx.lineTo(cx - 18, 78);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(128, 114, 18, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+      } else {
+        ctx.shadowColor = "#22d3ee";
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = "#38bdf8";
+        // Glowing cyan pill eyes
+        for (const cx of [78, 178]) {
+          ctx.beginPath();
+          ctx.roundRect(cx - 14, 38, 28, 42, 14);
+          ctx.fill();
+        }
+        // Cute cyan smile
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 8;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(128, 86, 20, 0.2 * Math.PI, 0.8 * Math.PI);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    // =========================================================================
+    // Three.js Isometric 3D Scene Setup
+    // =========================================================================
+    const canvas3d = document.getElementById("three-canvas");
+    const renderer = new THREE.WebGLRenderer({ canvas: canvas3d, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 200);
+    let camYaw = Math.PI * 0.25;
+    let camPitch = 0.62;
+    let camDist = 26;
+
+    function updateCamera() {
+      const x = camDist * Math.cos(camPitch) * Math.sin(camYaw);
+      const y = camDist * Math.sin(camPitch);
+      const z = camDist * Math.cos(camPitch) * Math.cos(camYaw);
+      camera.position.set(x, y, z);
+      camera.lookAt(0, 0.6, 0);
+    }
+    updateCamera();
+
+    // Orbit & Zoom interaction
+    let dragging = false, lastMX = 0, lastMY = 0;
+    canvas3d.addEventListener("pointerdown", (e) => {
+      dragging = true;
+      lastMX = e.clientX;
+      lastMY = e.clientY;
+    });
+    window.addEventListener("pointerup", () => { dragging = false; });
+    window.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastMX;
+      const dy = e.clientY - lastMY;
+      lastMX = e.clientX;
+      lastMY = e.clientY;
+      camYaw -= dx * 0.0065;
+      camPitch = Math.max(0.26, Math.min(1.32, camPitch + dy * 0.0065));
+      updateCamera();
+    });
+    canvas3d.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      camDist = Math.max(14, Math.min(44, camDist + e.deltaY * 0.015));
+      updateCamera();
+    }, { passive: false });
+
+    document.getElementById("btn-reset-cam").addEventListener("click", () => {
+      camYaw = Math.PI * 0.25;
+      camPitch = 0.62;
+      camDist = 26;
+      updateCamera();
+    });
+
+    // Lighting matching clean studio glow
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x94a3b8, 0.95);
+    scene.add(hemi);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.05);
+    dirLight.position.set(14, 24, 12);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 60;
+    const d = 14;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    const cyanRim = new THREE.PointLight(0x38bdf8, 0.85, 36);
+    cyanRim.position.set(-10, 6, -10);
+    scene.add(cyanRim);
+
+    // =========================================================================
+    // Dynamic 3D Board Builder
+    // =========================================================================
+    let currentGridSize = 8;
+    const boardGroup = new THREE.Group();
+    scene.add(boardGroup);
+    let tileMeshes = [];
+    let tileHighlightRing = null;
+
+    const warningTex = makeWarningTexture();
+    const crateMats = [
+      new THREE.MeshStandardMaterial({ map: makeCrateTexture("#f97316", "#ea580c", true), roughness: 0.45 }),
+      new THREE.MeshStandardMaterial({ map: makeCrateTexture("#eab308", "#ca8a04", false), roughness: 0.45 }),
+      new THREE.MeshStandardMaterial({ map: makeCrateTexture("#ec4899", "#db2777", false), roughness: 0.45 }),
+      new THREE.MeshStandardMaterial({ map: makeCrateTexture("#8b5cf6", "#7c3aed", true), roughness: 0.45 }),
+    ];
+    const rockColors = [0xa88463, 0x8b6f56, 0x9f7a8f, 0x7c749e];
+
+    function gridToWorld(gx, gy, n) {
+      const half = (n - 1) * 0.5;
+      return { x: gx - half, z: gy - half };
+    }
+
+    function buildBoard(n) {
+      currentGridSize = n;
+      while (boardGroup.children.length > 0) {
+        boardGroup.remove(boardGroup.children[0]);
+      }
+      tileMeshes = [];
+
+      // Elevated dark metallic slab base
+      const slabGeo = new THREE.BoxGeometry(n + 0.55, 0.72, n + 0.55);
+      const slabMat = new THREE.MeshStandardMaterial({
+        color: 0x16293d,
+        roughness: 0.35,
+        metalness: 0.45,
+      });
+      const slab = new THREE.Mesh(slabGeo, slabMat);
+      slab.position.y = -0.39;
+      slab.receiveShadow = true;
+      boardGroup.add(slab);
+
+      // Glowing neon cyan outer rim
+      const rimGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(n + 0.58, 0.74, n + 0.58));
+      const rimMat = new THREE.LineBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.9 });
+      const rim = new THREE.LineSegments(rimGeo, rimMat);
+      rim.position.y = -0.39;
+      boardGroup.add(rim);
+
+      // Soft drop shadow plane underneath floating slab
+      const shadowPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(n + 3.2, n + 3.2),
+        new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.14 })
+      );
+      shadowPlane.rotation.x = -Math.PI / 2;
+      shadowPlane.position.y = -0.78;
+      boardGroup.add(shadowPlane);
+
+      // Individual square tiles
+      const tileGeo = new THREE.BoxGeometry(0.92, 0.08, 0.92);
+      for (let gy = 0; gy < n; gy++) {
+        for (let gx = 0; gx < n; gx++) {
+          const isAlt = (gx + gy) % 2 === 0;
+          const tileMat = new THREE.MeshStandardMaterial({
+            color: isAlt ? 0x1f3a56 : 0x244261,
+            emissive: 0x062033,
+            emissiveIntensity: 0.45,
+            roughness: 0.32,
+            metalness: 0.25,
+          });
+          const tile = new THREE.Mesh(tileGeo, tileMat);
+          const pos = gridToWorld(gx, gy, n);
+          tile.position.set(pos.x, -0.01, pos.z);
+          tile.receiveShadow = true;
+          boardGroup.add(tile);
+          tileMeshes.push(tile);
+        }
+      }
+
+      // Glowing cyan gridlines above tiles
+      const gridHelper = new THREE.GridHelper(n, n, 0x38bdf8, 0x22d3ee);
+      gridHelper.position.y = 0.036;
+      gridHelper.material.transparent = true;
+      gridHelper.material.opacity = 0.48;
+      boardGroup.add(gridHelper);
+
+      // Bot underglow ring
+      const ringGeo = new THREE.RingGeometry(0.28, 0.44, 24);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0x22d3ee,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.78,
+      });
+      tileHighlightRing = new THREE.Mesh(ringGeo, ringMat);
+      tileHighlightRing.rotation.x = -Math.PI / 2;
+      tileHighlightRing.position.y = 0.05;
+      boardGroup.add(tileHighlightRing);
+
+      // Adjust camera distance gently for smaller or larger boards
+      camDist = Math.max(15.2, n * 1.9);
+      updateCamera();
+    }
+
+    // =========================================================================
+    // Cute Glossy White Robot AI
+    // =========================================================================
+    const robotGroup = new THREE.Group();
+    scene.add(robotGroup);
+
+    const whiteGloss = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      roughness: 0.18,
+      metalness: 0.08,
+    });
+    const visorNormalTex = makeVisorTexture(false);
+    const visorHitTex = makeVisorTexture(true);
+    const visorMat = new THREE.MeshBasicMaterial({ map: visorNormalTex });
+
+    // Body capsule-like torso
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.42, 24), whiteGloss);
+    torso.position.y = 0.44;
+    torso.castShadow = true;
+    robotGroup.add(torso);
+
+    // Head dome
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 24, 20), whiteGloss);
+    head.position.y = 0.80;
+    head.castShadow = true;
+    robotGroup.add(head);
+
+    // Visor screen on front (+Z face)
+    const visor = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.23), visorMat);
+    visor.position.set(0, 0.80, 0.305);
+    robotGroup.add(visor);
+
+    // Stubby floating arms
+    const armGeo = new THREE.SphereGeometry(0.11, 14, 12);
+    armGeo.scale(0.85, 1.45, 0.85);
+    const leftArm = new THREE.Mesh(armGeo, whiteGloss);
+    leftArm.position.set(-0.36, 0.46, 0.03);
+    leftArm.rotation.z = 0.35;
+    leftArm.castShadow = true;
+    robotGroup.add(leftArm);
+
+    const rightArm = new THREE.Mesh(armGeo, whiteGloss);
+    rightArm.position.set(0.36, 0.46, 0.03);
+    rightArm.rotation.z = -0.35;
+    rightArm.castShadow = true;
+    robotGroup.add(rightArm);
+
+    // Floating thruster feet
+    const footGeo = new THREE.SphereGeometry(0.095, 12, 10);
+    footGeo.scale(0.95, 1.25, 1.15);
+    const leftFoot = new THREE.Mesh(footGeo, whiteGloss);
+    leftFoot.position.set(-0.14, 0.15, 0.03);
+    robotGroup.add(leftFoot);
+
+    const rightFoot = new THREE.Mesh(footGeo, whiteGloss);
+    rightFoot.position.set(0.14, 0.15, 0.03);
+    robotGroup.add(rightFoot);
+
+    let botFromX = 0, botFromZ = 0, botToX = 0, botToZ = 0;
+    let botMoveT = 1.0;
+    let botYaw = 0;
+
+    // =========================================================================
+    // Falling Hazards Pool, Warning Markers & Impact Particle Shards
+    // =========================================================================
+    const hazardsLayer = new THREE.Group();
+    const warningsLayer = new THREE.Group();
+    const fxLayer = new THREE.Group();
+    scene.add(hazardsLayer, warningsLayer, fxLayer);
+
+    const hazardMeshes = new Map(); // uid -> { group, warnMesh, fromY, toY, kind, colorHex }
+    const activeShards = [];
+    const hopTrailPoints = [];
+
+    function createRockMesh(variant) {
+      const geo = new THREE.DodecahedronGeometry(0.42, 0);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+        const scale = 0.88 + ((i * 37 + variant * 13) % 7) * 0.04;
+        pos.setXYZ(i, vx * scale, vy * scale, vz * scale);
+      }
+      geo.computeVertexNormals();
+      const mat = new THREE.MeshStandardMaterial({
+        color: rockColors[variant % rockColors.length],
+        roughness: 0.78,
+        flatShading: true,
+      });
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = true;
+      return m;
+    }
+
+    function createCrateMesh(variant) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(0.76, 0.76, 0.76),
+        crateMats[variant % crateMats.length]
+      );
+      m.castShadow = true;
+      return m;
+    }
+
+    function spawnImpactBurst(gx, gz, variant, hitAgent) {
+      const pos = gridToWorld(gx, gz, currentGridSize);
+      const color = hitAgent ? 0xef4444 : rockColors[variant % rockColors.length];
+
+      // Expanding floor shockwave ring
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.18, 0.34, 20),
+        new THREE.MeshBasicMaterial({
+          color: hitAgent ? 0xf87171 : 0xfbbf24,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.9,
+        })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(pos.x, 0.06, pos.z);
+      fxLayer.add(ring);
+      activeShards.push({ mesh: ring, type: "ring", age: 0, maxAge: 0.38 });
+
+      // Debris cubes flying outward
+      const shardGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
+      const shardMat = new THREE.MeshStandardMaterial({ color, roughness: 0.6 });
+      const count = hitAgent ? 14 : 8;
+      for (let i = 0; i < count; i++) {
+        const s = new THREE.Mesh(shardGeo, shardMat);
+        s.position.set(pos.x, 0.25, pos.z);
+        const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+        const speed = 1.8 + Math.random() * 2.5;
+        fxLayer.add(s);
+        activeShards.push({
+          mesh: s,
+          type: "debris",
+          vx: Math.cos(angle) * speed,
+          vy: 2.2 + Math.random() * 2.6,
+          vz: Math.sin(angle) * speed,
+          age: 0,
+          maxAge: 0.55,
+        });
+      }
+    }
+
+    // =========================================================================
+    // State Synchronization from Python Backend
+    // =========================================================================
+    let latestSnap = null;
+    let tickInterpolateDur = 0.20;
+    let lastAgentGrid = null;
+    let lastEpisodeId = null;
+
+    function applySnapshot(snap) {
+      latestSnap = snap;
+      if (snap.grid_size !== currentGridSize) {
+        buildBoard(snap.grid_size);
+        lastAgentGrid = null;
+        lastEpisodeId = null;
+      }
+
+      // Update bot target position (only animate 1-tile moves within the same episode)
+      const worldBot = gridToWorld(snap.agent.x, snap.agent.y, snap.grid_size);
+      const epChanged = (snap.episode_id !== undefined && snap.episode_id !== lastEpisodeId);
+      const manhattan = lastAgentGrid
+        ? Math.abs(snap.agent.x - lastAgentGrid.x) + Math.abs(snap.agent.y - lastAgentGrid.y)
+        : 0;
+
+      if (lastAgentGrid === null || snap.stats.step === 0 || epChanged || manhattan > 1) {
+        botFromX = botToX = worldBot.x;
+        botFromZ = botToZ = worldBot.z;
+        botMoveT = 1.0;
+      } else if (manhattan === 1) {
+        botFromX = robotGroup.position.x;
+        botFromZ = robotGroup.position.z;
+        botToX = worldBot.x;
+        botToZ = worldBot.z;
+        botMoveT = 0.0;
+        botYaw = Math.atan2(botToX - botFromX, botToZ - botFromZ);
+      }
+      lastAgentGrid = { x: snap.agent.x, y: snap.agent.y };
+      if (snap.episode_id !== undefined) lastEpisodeId = snap.episode_id;
+
+      // Visor expression on collision
+      visorMat.map = snap.agent.done ? visorHitTex : visorNormalTex;
+      visorMat.needsUpdate = true;
+
+      // Reset tile emissives
+      for (let i = 0; i < tileMeshes.length; i++) {
+        tileMeshes[i].material.emissive.setHex(0x062033);
+        tileMeshes[i].material.emissiveIntensity = 0.45;
+      }
+      // Highlight bot's current tile bright cyan
+      const botIdx = snap.agent.y * snap.grid_size + snap.agent.x;
+      if (tileMeshes[botIdx]) {
+        tileMeshes[botIdx].material.emissive.setHex(0x0ea5e9);
+        tileMeshes[botIdx].material.emissiveIntensity = 0.95;
+      }
+
+      // Reconcile falling stones/crates
+      const seenUids = new Set();
+      for (const s of snap.stones) {
+        seenUids.add(s.uid);
+        const pos = gridToWorld(s.x, s.y, snap.grid_size);
+        let targetY = 0.48;
+        if (snap.drop_mode === "airdrop") {
+          targetY = 0.48 + (s.ticks_left / Math.max(1, s.max_ticks)) * 5.6;
+        }
+
+        let entry = hazardMeshes.get(s.uid);
+        if (!entry) {
+          const g = new THREE.Group();
+          const body = s.kind === "crate" ? createCrateMesh(s.variant) : createRockMesh(s.variant);
+          g.add(body);
+
+          // Vertical motion streak beam above falling object
+          const streakColors = [0xf97316, 0xfacc15, 0xec4899, 0xa855f7];
+          const beamColor = s.kind === "crate" ? streakColors[s.variant % 4] : 0xfb923c;
+          const beam = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.16, 0.30, 2.8, 10, 1, true),
+            new THREE.MeshBasicMaterial({
+              color: beamColor,
+              transparent: true,
+              opacity: 0.28,
+              side: THREE.DoubleSide,
+              depthWrite: false,
+            })
+          );
+          beam.position.y = 1.5;
+          if (snap.drop_mode === "airdrop") g.add(beam);
+
+          g.position.set(pos.x, snap.drop_mode === "airdrop" ? targetY + 0.8 : 0.48, pos.z);
+          hazardsLayer.add(g);
+
+          // Warning tile overlay on floor
+          const warn = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.92, 0.92),
+            new THREE.MeshBasicMaterial({
+              map: warningTex,
+              transparent: true,
+              opacity: 0.92,
+              depthWrite: false,
+            })
+          );
+          warn.rotation.x = -Math.PI / 2;
+          warn.position.set(pos.x, 0.048, pos.z);
+          warningsLayer.add(warn);
+
+          entry = {
+            group: g,
+            body,
+            warn,
+            fromX: g.position.x,
+            fromY: g.position.y,
+            fromZ: g.position.z,
+            toX: pos.x,
+            toY: targetY,
+            toZ: pos.z,
+            t: 0,
+            kind: s.kind,
+          };
+          hazardMeshes.set(s.uid, entry);
+        } else {
+          entry.fromX = entry.group.position.x;
+          entry.fromY = entry.group.position.y;
+          entry.fromZ = entry.group.position.z;
+          entry.toX = pos.x;
+          entry.toY = targetY;
+          entry.toZ = pos.z;
+          entry.t = 0;
+          entry.warn.position.set(pos.x, 0.048, pos.z);
+        }
+
+        // Glow red on tile underneath hazard
+        const tidx = s.y * snap.grid_size + s.x;
+        if (tileMeshes[tidx]) {
+          tileMeshes[tidx].material.emissive.setHex(0xdc2626);
+          tileMeshes[tidx].material.emissiveIntensity = s.ticks_left <= 2 ? 1.25 : 0.7;
+        }
+      }
+
+      // Remove cleared hazards
+      for (const [uid, entry] of hazardMeshes.entries()) {
+        if (!seenUids.has(uid)) {
+          hazardsLayer.remove(entry.group);
+          warningsLayer.remove(entry.warn);
+          hazardMeshes.delete(uid);
+        }
+      }
+
+      // Trigger impact debris for any stones that just landed
+      if (snap.impacts && snap.impacts.length > 0) {
+        for (const imp of snap.impacts) {
+          spawnImpactBurst(imp.x, imp.y, imp.variant, imp.hit_agent);
+        }
+      }
+
+      // Update HUD stats & charts
+      updateSidebar(snap);
+    }
+
+    // =========================================================================
+    // 2D HUD: Stats, Q-Value Bars, Learning Curve
+    // =========================================================================
+    const qCanvas = document.getElementById("q-canvas");
+    const qCtx = qCanvas.getContext("2d");
+    const chartCanvas = document.getElementById("chart-canvas");
+    const chartCtx = chartCanvas.getContext("2d");
+
+    function updateSidebar(snap) {
+      const st = snap.stats;
+      const wSz = st.wave_size || 1;
+      document.getElementById("st-ep").textContent = `${st.episode} • ${wSz} blk${wSz === 1 ? "" : "s"}`;
+      document.getElementById("st-dodged").textContent = `${st.dodged} / ${st.best_dodged}`;
+      document.getElementById("st-avg").textContent = `${st.waves_survived || 0} • ${st.avg_20.toFixed(1)}`;
+      document.getElementById("st-eps").textContent = `${st.epsilon.toFixed(2)} / ${st.loss.toFixed(3)}`;
+
+      const rewEl = document.getElementById("st-rew");
+      rewEl.textContent = (st.last_reward >= 0 ? "+" : "") + st.last_reward.toFixed(2);
+      rewEl.style.color = st.last_reward < 0 ? "var(--red)" : "var(--green)";
+
+      const epRewEl = document.getElementById("st-eprew");
+      epRewEl.textContent = (st.episode_reward >= 0 ? "+" : "") + st.episode_reward.toFixed(2);
+      epRewEl.style.color = st.episode_reward < 0 ? "var(--red)" : "var(--text)";
+
+      document.getElementById("st-reason").textContent = `Reward: ${st.reward_reason}`;
+      document.getElementById("ai-thought").textContent = snap.ai_thought || "";
+
+      drawQBars(snap.q_values, snap.actions);
+      drawChart(snap.history, snap.history_offset);
+    }
+
+    function drawQBars(qVals, actions) {
+      const w = qCanvas.width, h = qCanvas.height;
+      qCtx.clearRect(0, 0, w, h);
+      qCtx.fillStyle = "#0f172a";
+      qCtx.fillRect(0, 0, w, h);
+
+      let bestIdx = 0;
+      let maxAbs = 1.0;
+      for (let i = 0; i < qVals.length; i++) {
+        if (qVals[i] > qVals[bestIdx]) bestIdx = i;
+        if (Math.abs(qVals[i]) > maxAbs) maxAbs = Math.abs(qVals[i]);
+      }
+
+      const rowH = h / actions.length;
+      const cx = w * 0.54;
+      const maxW = w * 0.31;
+
+      qCtx.strokeStyle = "#334155";
+      qCtx.beginPath(); qCtx.moveTo(cx, 4); qCtx.lineTo(cx, h - 4); qCtx.stroke();
+
+      qCtx.font = "bold 11px Consolas, monospace";
+      qCtx.textBaseline = "middle";
+      for (let i = 0; i < actions.length; i++) {
+        const ym = (i + 0.5) * rowH;
+        const val = qVals[i];
+        const isBest = i === bestIdx;
+        qCtx.fillStyle = isBest ? "#34d399" : "#94a3b8";
+        qCtx.textAlign = "left";
+        qCtx.fillText(actions[i], 10, ym);
+
+        const bw = (val / maxAbs) * maxW;
+        qCtx.fillStyle = isBest ? "#34d399" : (val >= 0 ? "#38bdf8" : "#f87171");
+        qCtx.fillRect(Math.min(cx, cx + bw), ym - 5, Math.abs(bw), 10);
+
+        qCtx.fillStyle = isBest ? "#34d399" : "#cbd5e1";
+        qCtx.textAlign = "right";
+        qCtx.fillText((val >= 0 ? "+" : "") + val.toFixed(2), w - 10, ym);
+      }
+    }
+
+    function drawChart(history, offset) {
+      const w = chartCanvas.width, h = chartCanvas.height;
+      chartCtx.clearRect(0, 0, w, h);
+      chartCtx.fillStyle = "#0f172a";
+      chartCtx.fillRect(0, 0, w, h);
+
+      const padL = 34, padR = 12, padT = 12, padB = 22;
+      const pw = w - padL - padR, ph = h - padT - padB;
+      chartCtx.strokeStyle = "#334155";
+      chartCtx.beginPath();
+      chartCtx.moveTo(padL, padT); chartCtx.lineTo(padL, h - padB); chartCtx.lineTo(w - padR, h - padB);
+      chartCtx.stroke();
+
+      if (!history || history.length === 0) {
+        chartCtx.fillStyle = "#94a3b8";
+        chartCtx.font = "11px Segoe UI, sans-serif";
+        chartCtx.textAlign = "center";
+        chartCtx.fillText("Click 'Start Train' (try 100x Hyper!) to watch AI learn", w * 0.5, h * 0.5);
+        return;
+      }
+
+      const maxY = Math.max(5, ...history);
+      chartCtx.font = "10px Consolas, monospace";
+      chartCtx.textAlign = "right";
+      for (const frac of [0.25, 0.5, 0.75, 1.0]) {
+        const yy = h - padB - frac * ph;
+        chartCtx.strokeStyle = "#1e293b";
+        chartCtx.beginPath(); chartCtx.moveTo(padL, yy); chartCtx.lineTo(w - padR, yy); chartCtx.stroke();
+        chartCtx.fillStyle = "#64748b";
+        chartCtx.fillText(Math.round(frac * maxY), padL - 4, yy + 3);
+      }
+
+      const n = history.length;
+      // Raw score line
+      chartCtx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+      chartCtx.lineWidth = 1.2;
+      chartCtx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const x = padL + (i / Math.max(1, n - 1)) * pw;
+        const y = h - padB - (history[i] / maxY) * ph;
+        if (i === 0) chartCtx.moveTo(x, y); else chartCtx.lineTo(x, y);
+      }
+      chartCtx.stroke();
+
+      // 20-episode moving average
+      chartCtx.strokeStyle = "#34d399";
+      chartCtx.lineWidth = 2.4;
+      chartCtx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const start = Math.max(0, i - 19);
+        let sum = 0;
+        for (let k = start; k <= i; k++) sum += history[k];
+        const avg = sum / (i - start + 1);
+        const x = padL + (i / Math.max(1, n - 1)) * pw;
+        const y = h - padB - (avg / maxY) * ph;
+        if (i === 0) chartCtx.moveTo(x, y); else chartCtx.lineTo(x, y);
+      }
+      chartCtx.stroke();
+
+      chartCtx.fillStyle = "#94a3b8";
+      chartCtx.textAlign = "left";
+      chartCtx.fillText(`Ep ${offset + 1}`, padL + 2, h - 7);
+      chartCtx.textAlign = "right";
+      chartCtx.fillText(`Ep ${offset + n}`, w - padR, h - 7);
+    }
+
+    // =========================================================================
+    // Render Loop (60 FPS smooth 3D animation)
+    // =========================================================================
+    let lastTime = performance.now();
+
+    function resizeRenderer() {
+      const parent = canvas3d.parentElement;
+      const w = parent.clientWidth, h = parent.clientHeight;
+      if (canvas3d.width !== w || canvas3d.height !== h) {
+        renderer.setSize(w, h, false);
+        camera.aspect = w / Math.max(1, h);
+        camera.updateProjectionMatrix();
+      }
+    }
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      resizeRenderer();
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      // Bot parabolic hop + idle hover bob
+      if (botMoveT < 1.0) {
+        botMoveT = Math.min(1.0, botMoveT + dt / Math.max(0.05, tickInterpolateDur * 0.85));
+      }
+      const ease = 1 - Math.pow(1 - botMoveT, 2);
+      const bx = botFromX + (botToX - botFromX) * ease;
+      const bz = botFromZ + (botToZ - botFromZ) * ease;
+      const hopArc = Math.sin(botMoveT * Math.PI) * 0.65;
+      const hoverBob = Math.sin(now * 0.005) * 0.06;
+
+      robotGroup.position.set(bx, hopArc + hoverBob, bz);
+      // Smoothly turn toward motion direction
+      let diff = botYaw - robotGroup.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      robotGroup.rotation.y += diff * Math.min(1, dt * 14);
+
+      if (tileHighlightRing) {
+        tileHighlightRing.position.x = bx;
+        tileHighlightRing.position.z = bz;
+        const pulse = 1.0 + Math.sin(now * 0.007) * 0.08;
+        tileHighlightRing.scale.set(pulse, pulse, 1);
+      }
+
+      // Smoothly interpolate falling crates & stones
+      for (const entry of hazardMeshes.values()) {
+        entry.t = Math.min(1.0, entry.t + dt / Math.max(0.05, tickInterpolateDur));
+        entry.group.position.x = entry.fromX + (entry.toX - entry.fromX) * entry.t;
+        entry.group.position.y = entry.fromY + (entry.toY - entry.fromY) * entry.t;
+        entry.group.position.z = entry.fromZ + (entry.toZ - entry.fromZ) * entry.t;
+        entry.body.rotation.y += dt * (entry.kind === "crate" ? 0.9 : 1.7);
+        if (entry.kind === "rock") entry.body.rotation.x += dt * 1.1;
+
+        const wPulse = 0.88 + Math.sin(now * 0.015) * 0.08;
+        entry.warn.scale.set(wPulse, wPulse, 1);
+      }
+
+      // Impact shards & shockwave rings
+      for (let i = activeShards.length - 1; i >= 0; i--) {
+        const p = activeShards[i];
+        p.age += dt;
+        const frac = p.age / p.maxAge;
+        if (frac >= 1.0) {
+          fxLayer.remove(p.mesh);
+          activeShards.splice(i, 1);
+          continue;
+        }
+        if (p.type === "ring") {
+          const s = 1 + frac * 3.2;
+          p.mesh.scale.set(s, s, 1);
+          p.mesh.material.opacity = 0.9 * (1 - frac);
+        } else {
+          p.vy -= 12.0 * dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y = Math.max(0.05, p.mesh.position.y + p.vy * dt);
+          p.mesh.position.z += p.vz * dt;
+          p.mesh.rotation.x += dt * 7;
+          p.mesh.rotation.y += dt * 5;
+          const sc = 1 - frac * 0.85;
+          p.mesh.scale.set(sc, sc, sc);
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // =========================================================================
+    // Training / Eval / Human Control Loop
+    // =========================================================================
+    const SPEEDS = [
+      { label: "1x Visual", delayMs: 240, burst: 1 },
+      { label: "3x Fast", delayMs: 90, burst: 1 },
+      { label: "15x Burst", delayMs: 55, burst: 15 },
+      { label: "50x Turbo", delayMs: 45, burst: 50 },
+      { label: "150x Hyper", delayMs: 35, burst: 150 },
+    ];
+
+    let mode = "paused"; // paused | train | eval | human
+    let speedIdx = 0;
+    let loopTimer = null;
+    let inFlight = false;
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 2200);
+    }
+
+    async function api(url, body = null) {
+      const opts = body === null
+        ? { method: "GET" }
+        : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+      const res = await fetch(url, opts);
+      return await res.json();
+    }
+
+    function setMode(newMode) {
+      mode = newMode;
+      if (loopTimer) { clearTimeout(loopTimer); loopTimer = null; }
+      const badge = document.getElementById("mode-badge");
+      const btnTrain = document.getElementById("btn-train");
+      const btnEval = document.getElementById("btn-eval");
+      const btnHuman = document.getElementById("btn-human");
+
+      btnTrain.textContent = mode === "train" ? "Pause" : "Start Train";
+      btnEval.textContent = mode === "eval" ? "Stop Eval" : "Watch AI";
+      btnHuman.textContent = mode === "human" ? "Exit Human" : "Human Play";
+
+      if (mode === "train") {
+        badge.textContent = "TRAINING";
+        badge.style.color = "var(--cyan)";
+        scheduleLoop();
+      } else if (mode === "eval") {
+        badge.textContent = "EVAL (GREEDY AI)";
+        badge.style.color = "var(--green)";
+        scheduleLoop();
+      } else if (mode === "human") {
+        badge.textContent = "HUMAN PLAY";
+        badge.style.color = "var(--purple)";
+      } else {
+        badge.textContent = "PAUSED";
+        badge.style.color = "var(--amber)";
+      }
+    }
+
+    function scheduleLoop() {
+      if (mode !== "train" && mode !== "eval") return;
+      const preset = SPEEDS[speedIdx];
+      const burst = mode === "eval" ? 1 : preset.burst;
+      const delay = mode === "eval" ? Math.max(150, preset.delayMs) : preset.delayMs;
+      tickInterpolateDur = Math.max(0.05, delay / 1000);
+
+      loopTimer = setTimeout(async () => {
+        if (inFlight) { scheduleLoop(); return; }
+        inFlight = true;
+        try {
+          let snap;
+          if (mode === "train" && burst > 1) {
+            snap = await api("/api/train_burst", { steps: burst });
+          } else {
+            snap = await api("/api/step", { train: mode === "train" });
+          }
+          applySnapshot(snap);
+        } finally {
+          inFlight = false;
+        }
+        scheduleLoop();
+      }, delay);
+    }
+
+    // Wire up UI buttons
+    document.getElementById("btn-train").addEventListener("click", () => setMode(mode === "train" ? "paused" : "train"));
+    document.getElementById("btn-eval").addEventListener("click", () => setMode(mode === "eval" ? "paused" : "eval"));
+    document.getElementById("btn-human").addEventListener("click", async () => {
+      if (mode === "human") { setMode("paused"); return; }
+      setMode("human");
+      applySnapshot(await api("/api/reset", { reset_model: false }));
+    });
+    document.getElementById("btn-step").addEventListener("click", async () => {
+      setMode("paused");
+      tickInterpolateDur = 0.16;
+      applySnapshot(await api("/api/step", { train: false }));
+    });
+    document.getElementById("btn-reset").addEventListener("click", async () => {
+      setMode("paused");
+      applySnapshot(await api("/api/reset", { reset_model: true }));
+      showToast("Model weights & replay buffer reset.");
+    });
+    document.getElementById("btn-save").addEventListener("click", async () => {
+      const res = await api("/api/save", { name: "grid_dodger_3d.npz" });
+      showToast(res.ok ? "Saved checkpoint: grid_dodger_3d.npz" : (res.error || "Save failed"));
+    });
+    document.getElementById("btn-load").addEventListener("click", async () => {
+      setMode("paused");
+      const res = await api("/api/load", { name: "grid_dodger_3d.npz" });
+      if (res.error) showToast(res.error);
+      else { applySnapshot(res); showToast("Loaded checkpoint: grid_dodger_3d.npz"); }
+    });
+
+    document.getElementById("sl-speed").addEventListener("input", (e) => {
+      speedIdx = Number(e.target.value);
+      document.getElementById("lbl-speed").textContent = SPEEDS[speedIdx].label;
+    });
+
+    async function pushConfig() {
+      const waveVal = document.getElementById("sel-wave").value;
+      const escalate = waveVal === "escalate";
+      const cluster = waveVal === "single" ? 1 : (escalate ? 1 : Number(waveVal));
+      const cfg = {
+        spawn_interval: Number(document.getElementById("sl-interval").value),
+        aimed_prob: Number(document.getElementById("sl-aim").value) / 100,
+        grid_size: Number(document.getElementById("sel-grid").value),
+        drop_mode: document.getElementById("sel-mode").value,
+        escalate_waves: escalate,
+        cluster_size: cluster,
+      };
+      applySnapshot(await api("/api/config", cfg));
+    }
+
+    document.getElementById("sl-interval").addEventListener("input", (e) => {
+      const v = Number(e.target.value);
+      document.getElementById("lbl-interval").textContent = `${v} tick${v === 1 ? "" : "s"}`;
+    });
+    document.getElementById("sl-interval").addEventListener("change", pushConfig);
+    document.getElementById("sl-aim").addEventListener("input", (e) => {
+      document.getElementById("lbl-aim").textContent = `${e.target.value}%`;
+    });
+    document.getElementById("sl-aim").addEventListener("change", pushConfig);
+    document.getElementById("sel-grid").addEventListener("change", pushConfig);
+    document.getElementById("sel-mode").addEventListener("change", pushConfig);
+    document.getElementById("sel-wave").addEventListener("change", pushConfig);
+
+    // Human keyboard controls
+    window.addEventListener("keydown", async (e) => {
+      if (mode !== "human") return;
+      const keyMap = {
+        " ": 0,
+        "ArrowUp": 1, "w": 1, "W": 1,
+        "ArrowDown": 2, "s": 2, "S": 2,
+        "ArrowLeft": 3, "a": 3, "A": 3,
+        "ArrowRight": 4, "d": 4, "D": 4,
+      };
+      if (!(e.key in keyMap)) return;
+      e.preventDefault();
+      tickInterpolateDur = 0.14;
+      applySnapshot(await api("/api/step", { train: false, action: keyMap[e.key] }));
+    });
+
+    // Boot
+    (async () => {
+      buildBoard(8);
+      const snap = await api("/api/state");
+      applySnapshot(snap);
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>

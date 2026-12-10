@@ -1,0 +1,2724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Grid Dodger 3D</title>
+  <script id="poki-sdk-script" src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js" async></script>
+  <style>
+    :root {
+      --glass: rgba(15, 23, 42, 0.84);
+      --glass-strong: rgba(15, 23, 42, 0.95);
+      --border: rgba(56, 189, 248, 0.28);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --cyan: #38bdf8;
+      --gold: #facc15;
+      --green: #34d399;
+      --red: #fb7185;
+    }
+
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      background: radial-gradient(circle at 45% 42%, #1e3a5f 0%, #0b1628 100%);
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    #game-canvas:active { cursor: grabbing; }
+
+    /* Screen Flash & Floating 3D-to-2D Popups */
+    #flash-fx {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.14s ease-out;
+      z-index: 25;
+    }
+    #popups-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 22;
+    }
+    .float-pop {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      font-size: 16px;
+      font-weight: 900;
+      text-shadow: 0 3px 10px rgba(2, 6, 23, 0.9);
+      white-space: nowrap;
+      animation: popFloat 0.95s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+    }
+    @keyframes popFloat {
+      0% { opacity: 0; transform: translate(-50%, -30%) scale(0.7); }
+      20% { opacity: 1; transform: translate(-50%, -70%) scale(1.12); }
+      100% { opacity: 0; transform: translate(-50%, -155%) scale(0.95); }
+    }
+
+    /* Sleek Dark-Glass Top HUD */
+    .hud-top {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .hud-top.hidden, .hud-bottom.hidden { opacity: 0; pointer-events: none; }
+    @media (max-width: 1080px) {
+      .hud-top { top: 10px; left: 10px; right: 10px; gap: 6px; }
+      .pill { padding: 6px 10px; max-width: 220px; }
+      .level-title { font-size: 13px; }
+      .level-sub { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .hud-center { padding: 4px 6px; flex-wrap: wrap; max-width: 100%; row-gap: 2px; }
+      .hud-seg { padding: 3px 8px; font-size: 12px; }
+      button.hud-btn { padding: 6px 9px; font-size: 11px; }
+    }
+    @media (max-width: 680px) {
+      .hud-top { top: 8px; left: 8px; right: 8px; gap: 6px; }
+      .pill { order: 1; flex: 1; min-width: 0; max-width: none; padding: 5px 10px; border-radius: 12px; }
+      .hud-actions { order: 2; gap: 4px; }
+      .hud-center { order: 3; width: 100%; justify-content: space-between; padding: 4px 6px; border-radius: 12px; }
+      .hud-seg { padding: 2px 6px; font-size: 11px; gap: 4px; border-right: none; }
+      .stamina-wrap { min-width: 74px; }
+      button.hud-btn { padding: 6px 8px; font-size: 11px; border-radius: 10px; }
+    }
+
+    .pill {
+      background: linear-gradient(155deg, rgba(11, 19, 38, 0.86), rgba(16, 27, 50, 0.90));
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      border-radius: 14px;
+      padding: 8px 14px;
+      box-shadow: 0 10px 28px rgba(2, 6, 23, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+      pointer-events: auto;
+      max-width: 260px;
+    }
+
+    .level-title { font-size: 14px; font-weight: 800; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .level-sub { font-size: 11px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+
+    .hud-center {
+      display: flex;
+      gap: 0;
+      align-items: center;
+      flex-wrap: wrap;
+      pointer-events: auto;
+      background: linear-gradient(155deg, rgba(11, 19, 38, 0.86), rgba(16, 27, 50, 0.90));
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      border-radius: 14px;
+      padding: 6px 8px;
+      box-shadow: 0 10px 28px rgba(2, 6, 23, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    }
+    .hud-seg {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 800;
+      padding: 4px 10px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      border-right: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .hud-seg:last-child { border-right: none; }
+    .shield-on {
+      color: #7dd3fc;
+      background: rgba(14, 165, 233, 0.16);
+      border-radius: 9px;
+      text-shadow: 0 0 10px rgba(56, 189, 248, 0.55);
+    }
+    .shield-off { color: var(--muted); }
+    .vs-pill { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 900; white-space: nowrap; }
+    .vs-you { color: #38bdf8; }
+    .vs-ai { color: #fb7185; }
+    .shock-ready { color: #38bdf8; cursor: pointer; }
+    .shock-empty { color: #64748b; }
+
+    .stamina-wrap { display: flex; flex-direction: column; gap: 3px; min-width: 96px; white-space: nowrap; flex-shrink: 0; }
+    .stamina-bar-bg { width: 100%; height: 5px; border-radius: 999px; background: rgba(148, 163, 184, 0.25); overflow: hidden; }
+    .stamina-bar-fill { height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, #34d399, #38bdf8); transition: width 0.08s linear; }
+    .stamina-bar-fill.low { background: linear-gradient(90deg, #f43f5e, #f59e0b); }
+
+    .hud-actions { display: flex; gap: 6px; pointer-events: auto; flex-shrink: 0; }
+    button.hud-btn {
+      border: 1px solid var(--border);
+      background: var(--glass);
+      backdrop-filter: blur(10px);
+      border-radius: 11px;
+      padding: 8px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(2, 6, 23, 0.30);
+    }
+    button.hud-btn:hover { background: rgba(30, 41, 59, 0.95); border-color: #38bdf8; }
+    button.hud-btn.hidden { display: none; }
+
+    /* Level Banner */
+    .level-banner {
+      position: absolute;
+      top: 78px;
+      left: 50%;
+      transform: translateX(-50%) scale(0.95);
+      background: var(--glass-strong);
+      color: #f8fafc;
+      padding: 10px 22px;
+      border-radius: 16px;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      box-shadow: 0 14px 34px rgba(2, 6, 23, 0.45);
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 18;
+    }
+    .level-banner.show { opacity: 1; transform: translateX(-50%) scale(1); }
+    .level-banner strong { display: block; font-size: 15px; color: #38bdf8; }
+    .level-banner span { font-size: 11px; color: #cbd5e1; font-weight: 600; }
+
+    /* Auto-Fading Start Controls Toast */
+    .controls-toast {
+      position: absolute;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%) translateY(12px);
+      background: rgba(15, 23, 42, 0.90);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.40);
+      border-radius: 999px;
+      padding: 8px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      font-weight: 700;
+      color: #cbd5e1;
+      box-shadow: 0 14px 34px rgba(2, 6, 23, 0.50);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+      z-index: 22;
+      max-width: 92vw;
+    }
+    .controls-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    @media (max-width: 680px) {
+      .level-banner { top: 146px; max-width: 90vw; padding: 8px 14px; }
+      .controls-toast { bottom: 124px; width: 92vw; border-radius: 16px; padding: 7px 12px; gap: 7px; font-size: 10px; }
+    }
+    .keycap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 5px;
+      border-radius: 5px;
+      background: #1e293b;
+      border: 1px solid #475569;
+      color: #38bdf8;
+      font-family: Consolas, monospace;
+      font-weight: 800;
+      font-size: 11px;
+    }
+
+    /* Settings Sliders */
+    .setting-row {
+      background: rgba(30, 41, 59, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      text-align: left;
+    }
+    .setting-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 800;
+      color: #e2e8f0;
+      margin-bottom: 6px;
+    }
+    input[type="range"].vol-slider {
+      width: 100%;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+
+    /* Bottom Touch D-Pad */
+    .hud-bottom {
+      position: absolute;
+      bottom: 14px;
+      right: 16px;
+      display: flex;
+      justify-content: flex-end;
+      align-items: flex-end;
+      pointer-events: none;
+    }
+
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 46px);
+      grid-template-rows: repeat(2, 46px);
+      gap: 6px;
+      pointer-events: auto;
+    }
+    #dp-up    { grid-column: 2; grid-row: 1; }
+    #dp-shock { grid-column: 3; grid-row: 1; }
+    #dp-left  { grid-column: 1; grid-row: 2; }
+    #dp-down  { grid-column: 2; grid-row: 2; }
+    #dp-right { grid-column: 3; grid-row: 2; }
+    .toast-touch-hint { display: none; }
+    @media (max-width: 680px), (pointer: coarse) {
+      .toast-kbd-hint { display: none; }
+      .toast-touch-hint { display: inline; }
+    }
+    @media (max-width: 680px) {
+      .hud-bottom { right: auto; left: 50%; transform: translateX(-50%); bottom: 16px; }
+      .dpad { grid-template-columns: repeat(3, 50px); grid-template-rows: repeat(2, 50px); gap: 8px; }
+      .controls-toast { bottom: 136px; }
+    }
+
+    /* Mobile Landscape-Only Prompt (shown only on coarse touch portrait screens) */
+    #rotate-lock {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: radial-gradient(circle at 50% 35%, rgba(14, 165, 233, 0.20), #060b16 70%);
+      backdrop-filter: blur(18px);
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 28px;
+      color: #f8fafc;
+    }
+    .rotate-card {
+      max-width: 320px;
+      padding: 26px 22px;
+      border-radius: 22px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+    .rotate-icon { font-size: 46px; margin-bottom: 10px; display: inline-block; animation: rotHint 1.8s ease-in-out infinite; }
+    @keyframes rotHint {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(-90deg); }
+    }
+    @media (pointer: coarse) and (orientation: portrait), (any-pointer: coarse) and (orientation: portrait) and (max-width: 900px) {
+      #rotate-lock { display: flex; }
+    }
+    #rotate-lock.show { display: flex; }
+    .dpad button {
+      border: 1px solid var(--border);
+      background: var(--glass);
+      backdrop-filter: blur(8px);
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 800;
+      color: #f8fafc;
+      cursor: pointer;
+    }
+    .dpad button:active { background: #0284c7; transform: scale(0.95); }
+
+    /* Overlays */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(6, 12, 24, 0.56);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 30;
+      padding: 20px;
+    }
+    .overlay.hidden { display: none; }
+
+    #overlay-home {
+      justify-content: center;
+      background: radial-gradient(circle at 50% 48%, rgba(4, 9, 22, 0.16), rgba(4, 9, 22, 0.58) 78%);
+      backdrop-filter: blur(2.5px);
+    }
+
+    .home-card {
+      position: relative;
+      background: linear-gradient(165deg, rgba(11, 19, 38, 0.90), rgba(16, 27, 50, 0.93));
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(56, 189, 248, 0.40);
+      border-radius: 24px;
+      padding: 14px 20px 16px;
+      margin-top: 78px;
+      max-width: 520px;
+      width: 100%;
+      overflow: visible;
+      box-shadow: 0 28px 70px rgba(2, 6, 23, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      text-align: center;
+    }
+    #home-mascot-canvas {
+      position: absolute;
+      bottom: calc(100% - 26px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      height: 144px;
+      pointer-events: auto;
+      cursor: pointer;
+      z-index: 6;
+    }
+    .home-card::before {
+      content: "";
+      position: absolute;
+      left: 16%;
+      right: 16%;
+      top: 0;
+      height: 2px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, #38bdf8, #a855f7, #facc15, transparent);
+      opacity: 0.85;
+    }
+    .home-card::-webkit-scrollbar { display: none; }
+
+    .profile-strip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    .wallet-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+    .wallet-pill {
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.26);
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .logo-title {
+      margin: 0 0 11px;
+      font-size: clamp(23px, 4.4vh, 31px);
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      background: linear-gradient(180deg, #ffffff 15%, #7dd3fc 62%, #facc15 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 4px 14px rgba(56, 189, 248, 0.35));
+    }
+
+    .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 11px; }
+    @media (max-width: 520px) { .mode-grid { grid-template-columns: 1fr; } }
+
+    button.mode-tile {
+      position: relative;
+      overflow: hidden;
+      border-radius: 17px;
+      padding: 11px 10px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      cursor: pointer;
+      color: #f8fafc;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    button.mode-tile::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.10) 50%, transparent 65%);
+      transform: translateX(-110%);
+      transition: transform 0.45s ease;
+      pointer-events: none;
+    }
+    button.mode-tile:hover::after { transform: translateX(110%); }
+    button.mode-tile.adv-tile {
+      background: linear-gradient(155deg, rgba(14, 165, 233, 0.32), rgba(15, 23, 42, 0.94));
+      border: 1.5px solid rgba(56, 189, 248, 0.62);
+      box-shadow: 0 5px 0 rgba(2, 132, 199, 0.35), 0 12px 26px rgba(2, 132, 199, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
+    button.mode-tile.endless-tile {
+      grid-column: 1 / -1;
+      justify-self: center;
+      width: calc(50% - 5px);
+      background: linear-gradient(155deg, rgba(139, 92, 246, 0.34), rgba(15, 23, 42, 0.94));
+      border: 1.5px solid rgba(192, 132, 252, 0.62);
+      box-shadow: 0 5px 0 rgba(124, 58, 237, 0.35), 0 12px 26px rgba(139, 92, 246, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
+    @media (max-width: 520px) {
+      button.mode-tile.endless-tile { width: 100%; }
+    }
+    button.mode-tile.endless-tile:hover { border-color: #d8b4fe; box-shadow: 0 6px 0 rgba(124, 58, 237, 0.45), 0 16px 34px rgba(192, 132, 252, 0.40); }
+    button.mode-tile.vs-tile {
+      background: linear-gradient(155deg, rgba(244, 63, 94, 0.32), rgba(15, 23, 42, 0.94));
+      border: 1.5px solid rgba(251, 113, 133, 0.62);
+      box-shadow: 0 5px 0 rgba(225, 29, 72, 0.35), 0 12px 26px rgba(225, 29, 72, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
+    button.mode-tile:hover { transform: translateY(-2px); }
+    button.mode-tile:active { transform: translateY(2px); }
+    button.mode-tile.adv-tile:hover { border-color: #7dd3fc; box-shadow: 0 6px 0 rgba(2, 132, 199, 0.45), 0 16px 34px rgba(56, 189, 248, 0.36); }
+    button.mode-tile.vs-tile:hover { border-color: #fda4af; box-shadow: 0 6px 0 rgba(225, 29, 72, 0.45), 0 16px 34px rgba(251, 113, 133, 0.36); }
+    .mode-emblem {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.20);
+      box-shadow: inset 0 0 14px rgba(56, 189, 248, 0.20);
+    }
+    .mode-emblem svg { width: 22px; height: 22px; display: block; }
+    .mode-name { font-size: 15px; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; }
+    .mode-badge {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.80);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      color: #e2e8f0;
+      white-space: nowrap;
+    }
+    .mode-badge.mode-map-link {
+      border-color: rgba(56, 189, 248, 0.48);
+      background: rgba(2, 132, 199, 0.26);
+      color: #7dd3fc;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .mode-badge.mode-map-link:hover {
+      background: rgba(14, 165, 233, 0.45);
+      border-color: #7dd3fc;
+      color: #fff;
+    }
+
+    button.hangar-cta {
+      width: 100%;
+      border-radius: 14px;
+      padding: 9px 14px;
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(168, 85, 247, 0.20) 55%, rgba(250, 204, 21, 0.18));
+      border: 1.5px solid rgba(56, 189, 248, 0.48);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+      color: #f8fafc;
+      box-shadow: 0 10px 28px rgba(2, 6, 23, 0.45);
+      transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    button.hangar-cta:hover {
+      transform: translateY(-2px);
+      border-color: #facc15;
+      box-shadow: 0 14px 34px rgba(250, 204, 21, 0.22);
+    }
+    .hangar-cta-gem {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      transform: rotate(45deg);
+      border: 2px solid rgba(255, 255, 255, 0.8);
+      flex-shrink: 0;
+    }
+    .hangar-cta-pill {
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      background: linear-gradient(135deg, #0284c7, #6366f1);
+      color: #fff;
+      white-space: nowrap;
+    }
+    @media (max-height: 559px) {
+      .home-card { padding: 8px 16px 10px; border-radius: 18px; margin-top: 52px; }
+      #home-mascot-canvas { height: 88px; bottom: calc(100% - 16px); }
+      .profile-strip { margin-bottom: 5px; font-size: 10px; }
+      .wallet-pill { padding: 3px 8px; }
+      .logo-title { margin-bottom: 6px; font-size: 20px; }
+      .mode-grid { gap: 6px; margin-bottom: 7px; }
+      button.mode-tile { padding: 6px 8px; gap: 2px; border-radius: 12px; }
+      .mode-emblem { width: 24px; height: 24px; font-size: 13px; border-radius: 7px; }
+      .mode-name { font-size: 12px; }
+      .mode-badge { font-size: 9px; padding: 1px 7px; }
+      button.hangar-cta { padding: 6px 12px; border-radius: 12px; }
+      .hangar-cta-gem { width: 18px; height: 18px; }
+    }
+
+    /* Full-Screen Dedicated Mode Pages (Adventure 100-Level Map & VS AI Lobby) */
+    .fullpage-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 32;
+      background: linear-gradient(175deg, rgba(8, 13, 28, 0.94), rgba(14, 23, 42, 0.96));
+      backdrop-filter: blur(18px);
+      display: flex;
+      flex-direction: column;
+      color: #f8fafc;
+    }
+    .fullpage-overlay.hidden { display: none; }
+
+    .page-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 14px 20px;
+      background: rgba(15, 23, 42, 0.92);
+      border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+      box-shadow: 0 10px 30px rgba(2, 6, 23, 0.45);
+      z-index: 4;
+    }
+    .page-title-group { display: flex; align-items: center; gap: 12px; }
+    .page-title {
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      background: linear-gradient(90deg, #e0f2fe, #38bdf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .world-jump-bar { display: flex; gap: 6px; flex-wrap: wrap; }
+    .world-jump-btn {
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(30, 41, 59, 0.75);
+      color: #cbd5e1;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.14s ease;
+    }
+    .world-jump-btn:hover, .world-jump-btn.active {
+      border-color: #38bdf8;
+      background: rgba(2, 132, 199, 0.35);
+      color: #fff;
+    }
+
+    /* Winding 100-Level Biome Map */
+    .map-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 22px 18px 56px;
+      scroll-behavior: smooth;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(56, 189, 248, 0.42) transparent;
+    }
+    .map-scroll::-webkit-scrollbar { width: 6px; }
+    .map-scroll::-webkit-scrollbar-track { background: transparent; }
+    .map-scroll::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.42); border-radius: 999px; }
+    .map-inner { max-width: 840px; margin: 0 auto; display: flex; flex-direction: column; gap: 26px; }
+
+    .world-chapter {
+      position: relative;
+      border-radius: 24px;
+      padding: 20px 20px 26px;
+      background: radial-gradient(circle at top right, var(--w-glow, rgba(56, 189, 248, 0.16)), rgba(11, 19, 38, 0.88) 68%);
+      border: 1px solid var(--w-border, rgba(56, 189, 248, 0.34));
+      box-shadow: 0 20px 48px rgba(2, 6, 23, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+    .world-chapter::before {
+      content: "";
+      position: absolute;
+      left: 14%;
+      right: 14%;
+      top: 0;
+      height: 2px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, var(--w-accent, #38bdf8), transparent);
+      opacity: 0.9;
+      pointer-events: none;
+    }
+    .world-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .world-header h3 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      color: var(--w-accent, #38bdf8);
+      text-transform: uppercase;
+    }
+    .world-range {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid var(--w-border, rgba(56, 189, 248, 0.35));
+      color: #e2e8f0;
+    }
+
+    .trail-rows { display: flex; flex-direction: column; gap: 28px; }
+    .trail-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      position: relative;
+      align-items: center;
+    }
+    .trail-row::before {
+      content: "";
+      position: absolute;
+      left: 10%;
+      right: 10%;
+      top: 32px;
+      height: 4px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, var(--w-accent, #38bdf8), transparent);
+      opacity: 0.32;
+      z-index: 0;
+    }
+    .trail-row.reverse { direction: rtl; }
+    .trail-row.reverse > * { direction: ltr; }
+
+    .node-slot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      position: relative;
+      z-index: 1;
+    }
+
+    button.path-node {
+      position: relative;
+      width: 62px;
+      height: 62px;
+      border: none;
+      background: transparent;
+      padding: 0;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: transform 0.15s ease;
+    }
+    button.path-node:hover:not(:disabled) { transform: translateY(-4px) scale(1.08); }
+    button.path-node:disabled { cursor: not-allowed; }
+
+    .node-diamond {
+      position: absolute;
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      transform: rotate(45deg);
+      background: linear-gradient(145deg, #1e293b, #0f172a);
+      border: 2px solid rgba(148, 163, 184, 0.35);
+      box-shadow: 0 8px 18px rgba(2, 6, 23, 0.55);
+      transition: all 0.18s ease;
+    }
+    .path-node.boss .node-diamond {
+      width: 54px;
+      height: 54px;
+      border-radius: 16px;
+      border-color: #facc15;
+      box-shadow: 0 0 22px rgba(250, 204, 21, 0.32);
+    }
+    .path-node.unlocked .node-diamond {
+      background: linear-gradient(145deg, #1e3a5f, #0f172a);
+      border-color: var(--w-accent, #38bdf8);
+      box-shadow: 0 0 20px var(--w-glow, rgba(56, 189, 248, 0.35));
+    }
+    .path-node.cleared .node-diamond {
+      background: linear-gradient(145deg, #065f46, #064e3b);
+      border-color: #34d399;
+      box-shadow: 0 0 18px rgba(52, 211, 153, 0.38);
+    }
+    .path-node.current .node-diamond {
+      background: linear-gradient(145deg, #0284c7, #1d4ed8);
+      border-color: #fde047;
+      box-shadow: 0 0 26px rgba(56, 189, 248, 0.78);
+      animation: nodePulse 1.5s infinite ease-in-out;
+    }
+    .path-node.locked .node-diamond {
+      opacity: 0.42;
+      background: rgba(15, 23, 42, 0.72);
+      border-style: dashed;
+    }
+
+    @keyframes nodePulse {
+      0%, 100% { box-shadow: 0 0 18px rgba(56, 189, 248, 0.55); }
+      50% { box-shadow: 0 0 32px rgba(250, 204, 21, 0.85); }
+    }
+    @media (max-width: 520px) {
+      .map-scroll { padding: 14px 10px 44px; }
+      .world-chapter { padding: 14px 10px 20px; border-radius: 18px; }
+      .trail-row { gap: 4px; }
+      .trail-row::before { top: 23px; }
+      button.path-node { width: 46px; height: 46px; }
+      .node-diamond { width: 36px; height: 36px; border-radius: 10px; }
+      .path-node.boss .node-diamond { width: 40px; height: 40px; border-radius: 11px; }
+      .node-num { font-size: 12px; }
+    }
+
+    .node-num {
+      position: relative;
+      z-index: 2;
+      font-family: Consolas, "Segoe UI", monospace;
+      font-size: 17px;
+      font-weight: 900;
+      color: #f8fafc;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.75);
+      letter-spacing: -0.03em;
+    }
+    .path-node.locked .node-num { color: #64748b; font-size: 14px; }
+    .path-node.boss .node-num { color: #fde047; font-size: 18px; }
+
+    .node-corner {
+      position: absolute;
+      top: -2px;
+      right: -2px;
+      z-index: 3;
+      font-size: 12px;
+      background: #0f172a;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+      width: 22px;
+      height: 22px;
+      display: grid;
+      place-items: center;
+    }
+    .node-meta {
+      font-size: 10px;
+      font-weight: 800;
+      color: #facc15;
+      min-height: 14px;
+      letter-spacing: 1px;
+      text-align: center;
+    }
+    .node-next-tag {
+      background: #facc15;
+      color: #0f172a;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+    }
+
+    /* Dedicated VS AI Esports Arena Stage */
+    #overlay-vs-lobby {
+      background: radial-gradient(circle at 50% 35%, rgba(225, 29, 72, 0.12), rgba(6, 12, 26, 0.88) 55%, rgba(16, 10, 26, 0.94));
+      backdrop-filter: blur(14px);
+    }
+    .vs-stage {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    .vs-stage::-webkit-scrollbar { display: none; }
+    .vs-lobby-shell {
+      max-width: 780px;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .versus-banner {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 14px;
+      align-items: stretch;
+    }
+    @media (max-width: 640px) { .versus-banner { grid-template-columns: 1fr; } }
+
+    .fighter-panel {
+      position: relative;
+      overflow: hidden;
+      border-radius: 22px;
+      padding: 16px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: linear-gradient(165deg, rgba(11, 19, 38, 0.90), rgba(16, 27, 50, 0.94));
+      box-shadow: 0 20px 44px rgba(2, 6, 23, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+    .fighter-panel.player-side {
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: linear-gradient(135deg, rgba(2, 132, 199, 0.24), rgba(11, 19, 38, 0.94) 68%);
+    }
+    .fighter-panel.rival-side {
+      flex-direction: row-reverse;
+      text-align: right;
+      border: 1px solid rgba(251, 113, 133, 0.45);
+      background: linear-gradient(225deg, rgba(225, 29, 72, 0.24), rgba(11, 19, 38, 0.94) 68%);
+    }
+    .fighter-diamond {
+      position: relative;
+      width: 60px;
+      height: 60px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+    }
+    .fighter-diamond-bg {
+      position: absolute;
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      transform: rotate(45deg);
+      border: 2px solid rgba(255, 255, 255, 0.55);
+      box-shadow: 0 0 24px rgba(56, 189, 248, 0.45);
+    }
+    .fighter-diamond-bg.rival {
+      background: linear-gradient(135deg, #e11d48, #f97316);
+      box-shadow: 0 0 24px rgba(244, 63, 94, 0.50);
+    }
+    .fighter-diamond-icon {
+      position: relative;
+      z-index: 2;
+      font-size: 24px;
+      filter: drop-shadow(0 2px 6px rgba(0,0,0,0.65));
+    }
+    .fighter-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .fighter-panel.rival-side .fighter-info { align-items: flex-end; }
+    .fighter-role { font-size: 10px; font-weight: 900; letter-spacing: 0.1em; color: #94a3b8; text-transform: uppercase; }
+    .fighter-name { font-size: 18px; font-weight: 900; color: #f8fafc; }
+
+    .vs-crest-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .vs-crest {
+      position: relative;
+      width: 64px;
+      height: 64px;
+      display: grid;
+      place-items: center;
+    }
+    .vs-crest::before {
+      content: "";
+      position: absolute;
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      transform: rotate(45deg);
+      background: linear-gradient(135deg, #f59e0b, #e11d48);
+      border: 2px solid #fde047;
+      box-shadow: 0 0 28px rgba(250, 204, 21, 0.50);
+    }
+    .vs-crest span {
+      position: relative;
+      z-index: 2;
+      font-size: 20px;
+      font-weight: 900;
+      font-style: italic;
+      color: #fff;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+    }
+
+    .seg-pill {
+      display: inline-flex;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 3px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: #94a3b8;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .seg-btn.active {
+      background: linear-gradient(135deg, #e11d48, #f97316);
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(225, 29, 72, 0.4);
+    }
+    .seg-btn.star-seg.active {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.45);
+    }
+
+    .vs-mode-cards {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 600px) { .vs-mode-cards { grid-template-columns: 1fr; } }
+
+    .vs-mode-card {
+      position: relative;
+      border-radius: 20px;
+      padding: 16px 16px;
+      background: linear-gradient(165deg, rgba(11, 19, 38, 0.88), rgba(16, 27, 50, 0.94));
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      cursor: pointer;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      box-shadow: 0 14px 32px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+      transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .vs-mode-card::before {
+      content: "";
+      position: absolute;
+      left: 16%;
+      right: 16%;
+      top: 0;
+      height: 2px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, rgba(148, 163, 184, 0.45), transparent);
+      opacity: 0.7;
+    }
+    .vs-mode-card:hover { transform: translateY(-2px); }
+    .vs-mode-card.stars-card.active {
+      border-color: rgba(56, 189, 248, 0.65);
+      background: linear-gradient(160deg, rgba(2, 132, 199, 0.24), rgba(11, 19, 38, 0.94));
+      box-shadow: 0 0 28px rgba(56, 189, 248, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+    .vs-mode-card.stars-card.active::before { background: linear-gradient(90deg, transparent, #38bdf8, #34d399, transparent); opacity: 0.95; }
+    .vs-mode-card.death-card.active {
+      border-color: rgba(251, 113, 133, 0.65);
+      background: linear-gradient(160deg, rgba(225, 29, 72, 0.26), rgba(11, 19, 38, 0.94));
+      box-shadow: 0 0 28px rgba(251, 113, 133, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+    .vs-mode-card.death-card.active::before { background: linear-gradient(90deg, transparent, #fb7185, #f97316, transparent); opacity: 0.95; }
+    .vs-mode-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      display: grid;
+      place-items: center;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 22px;
+    }
+    .vs-mode-title { font-size: 16px; font-weight: 900; color: #f8fafc; letter-spacing: 0.03em; }
+    .vs-mode-sub { font-size: 11px; font-weight: 700; color: #94a3b8; }
+
+    .vs-launch-bar {
+      background: linear-gradient(165deg, rgba(11, 19, 38, 0.90), rgba(16, 27, 50, 0.94));
+      border: 1px solid rgba(148, 163, 184, 0.26);
+      border-radius: 20px;
+      padding: 13px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      box-shadow: 0 16px 38px rgba(2, 6, 23, 0.50), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    }
+    .vs-perks { display: flex; gap: 8px; flex-wrap: wrap; }
+    .vs-perk-pill {
+      font-size: 11px;
+      font-weight: 800;
+      color: #cbd5e1;
+      background: rgba(30, 41, 59, 0.82);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      padding: 6px 10px;
+      border-radius: 999px;
+    }
+    button.vs-enter-btn {
+      border: 1px solid rgba(253, 164, 175, 0.45);
+      border-radius: 14px;
+      padding: 12px 26px;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      color: #fff;
+      cursor: pointer;
+      background: linear-gradient(155deg, #e11d48, #f97316);
+      box-shadow: 0 4px 0 rgba(190, 18, 60, 0.7), 0 12px 28px rgba(225, 29, 72, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+    button.vs-enter-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 0 rgba(190, 18, 60, 0.7), 0 16px 34px rgba(249, 115, 22, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+    button.vs-enter-btn:active { transform: translateY(2px); }
+    @media (max-height: 500px) {
+      .vs-stage { padding: 8px 14px; }
+      .vs-lobby-shell { gap: 8px; }
+      .fighter-panel { padding: 9px 12px; border-radius: 15px; gap: 10px; }
+      .fighter-diamond { width: 42px; height: 42px; }
+      .fighter-diamond-bg { width: 34px; height: 34px; border-radius: 10px; }
+      .fighter-name { font-size: 14px; }
+      .vs-crest { width: 46px; height: 46px; }
+      .vs-crest::before { width: 34px; height: 34px; border-radius: 10px; }
+      .vs-crest span { font-size: 15px; }
+      .vs-mode-cards { gap: 10px; }
+      .vs-mode-card { padding: 10px 12px; border-radius: 15px; gap: 4px; }
+      .vs-mode-icon { width: 32px; height: 32px; border-radius: 9px; font-size: 16px; }
+      .vs-mode-title { font-size: 13px; }
+      .vs-mode-sub { font-size: 10px; }
+      .vs-launch-bar { padding: 8px 14px; border-radius: 15px; gap: 8px; }
+      .vs-perk-pill { font-size: 10px; padding: 4px 8px; }
+      button.vs-enter-btn { padding: 8px 18px; font-size: 13px; border-radius: 11px; }
+    }
+
+    .vs-result-cards {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .vs-score-box {
+      border-radius: 14px;
+      padding: 12px;
+      background: rgba(30, 41, 59, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    .modal {
+      position: relative;
+      background: linear-gradient(165deg, rgba(11, 19, 38, 0.94), rgba(16, 27, 50, 0.96));
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      border-radius: 24px;
+      padding: 22px 26px;
+      max-width: 520px;
+      width: 100%;
+      max-height: 92vh;
+      overflow-y: auto;
+      scrollbar-width: none;
+      box-shadow: 0 28px 70px rgba(2, 6, 23, 0.80), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      text-align: center;
+      color: #f8fafc;
+      animation: modalPop 0.22s cubic-bezier(0.2, 0.85, 0.3, 1);
+    }
+    .modal::-webkit-scrollbar { display: none; }
+    .modal::before {
+      content: "";
+      position: absolute;
+      left: 16%;
+      right: 16%;
+      top: 0;
+      height: 2px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, #38bdf8, #a855f7, transparent);
+      opacity: 0.9;
+    }
+    .modal.modal-win { border-color: rgba(52, 211, 153, 0.52); }
+    .modal.modal-win::before { background: linear-gradient(90deg, transparent, #34d399, #facc15, transparent); }
+    .modal.modal-dead { border-color: rgba(251, 113, 133, 0.52); }
+    .modal.modal-dead::before { background: linear-gradient(90deg, transparent, #fb7185, #f97316, transparent); }
+    @keyframes modalPop {
+      0% { opacity: 0; transform: scale(0.92) translateY(8px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .modal-emblem {
+      width: 50px;
+      height: 50px;
+      border-radius: 15px;
+      margin: 0 auto 10px;
+      display: grid;
+      place-items: center;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 8px 22px rgba(2, 6, 23, 0.45);
+    }
+    .modal h2 { margin: 0 0 6px; font-size: 24px; font-weight: 900; letter-spacing: 0.02em; }
+    .modal p.sub { margin: 0 0 16px; color: var(--muted); font-size: 13px; font-weight: 600; }
+
+    .world-tabs { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-bottom: 12px; }
+    .world-tab {
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(30, 41, 59, 0.72);
+      color: #cbd5e1;
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .world-tab.active {
+      border-color: #38bdf8;
+      background: rgba(2, 132, 199, 0.32);
+      color: #f8fafc;
+    }
+    .levels-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 16px; }
+    .lv-card {
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 12px;
+      padding: 9px 4px;
+      cursor: pointer;
+      background: rgba(30, 41, 59, 0.8);
+      color: #f8fafc;
+      font-weight: 800;
+      font-size: 13px;
+    }
+    .lv-card:hover:not(.locked) { border-color: #38bdf8; background: rgba(2, 132, 199, 0.25); }
+    .lv-card.cleared { border-color: #34d399; background: rgba(16, 185, 129, 0.16); color: #6ee7b7; }
+    .lv-card.locked { opacity: 0.38; cursor: not-allowed; }
+    .lv-tag { display: block; font-size: 10px; font-weight: 600; color: var(--muted); margin-top: 2px; }
+    .lv-medals { display: block; font-size: 10px; color: #facc15; margin-top: 2px; letter-spacing: 1px; }
+
+    /* Live 3D Bot Skin Hangar */
+    #overlay-skins {
+      background: radial-gradient(circle at 28% 50%, rgba(56, 189, 248, 0.04) 0%, rgba(8, 14, 28, 0.44) 52%, rgba(10, 16, 32, 0.92) 100%);
+      backdrop-filter: none;
+      user-select: none;
+    }
+    .hangar-body {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 420px;
+      gap: 18px;
+      padding: 16px 22px;
+      overflow: hidden;
+      align-items: end;
+      min-height: 0;
+    }
+    @media (max-width: 760px) {
+      #overlay-skins { background: linear-gradient(180deg, rgba(6,12,24,0.02) 0%, rgba(6,12,24,0.14) 40%, rgba(10,16,32,0.94) 56%); }
+      .hangar-body { grid-template-columns: 1fr; align-content: end; padding-top: 220px; gap: 10px; overflow-y: auto; }
+    }
+    .preview-dock {
+      position: relative;
+      background: linear-gradient(165deg, rgba(11, 19, 38, 0.90), rgba(16, 27, 50, 0.94));
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(56, 189, 248, 0.40);
+      border-radius: 22px;
+      padding: 15px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      box-shadow: 0 20px 48px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+    .preview-dock::before, .hangar-panel::before {
+      content: "";
+      position: absolute;
+      left: 14%;
+      right: 14%;
+      top: 0;
+      height: 2px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, #38bdf8, #a855f7, transparent);
+      opacity: 0.9;
+      pointer-events: none;
+    }
+    .preview-dock-actions {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-wrap: wrap;
+    }
+    .hangar-panel {
+      position: relative;
+      background: linear-gradient(165deg, rgba(10, 15, 29, 0.92), rgba(15, 24, 44, 0.95));
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(56, 189, 248, 0.36);
+      border-radius: 22px;
+      padding: 14px 16px;
+      box-shadow: 0 22px 54px rgba(2, 6, 23, 0.74), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      align-self: stretch;
+      max-height: calc(100vh - 98px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .skins-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      overflow-y: auto;
+      padding-right: 4px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(56, 189, 248, 0.42) transparent;
+    }
+    .skins-grid::-webkit-scrollbar { width: 5px; }
+    .skins-grid::-webkit-scrollbar-track { background: transparent; }
+    .skins-grid::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.38); border-radius: 999px; }
+    @media (max-width: 760px) {
+      .hangar-panel { max-height: 44vh; align-self: auto; }
+      .skins-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .skin-card {
+      position: relative;
+      background: linear-gradient(160deg, rgba(24, 36, 58, 0.85), rgba(17, 26, 44, 0.92));
+      border: 1.5px solid rgba(148, 163, 184, 0.24);
+      border-radius: 16px;
+      padding: 12px 9px;
+      cursor: pointer;
+      color: #f8fafc;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+    }
+    .skin-card:hover { transform: translateY(-2px); border-color: rgba(56, 189, 248, 0.65); }
+    .skin-card.previewing { border-color: #38bdf8; box-shadow: 0 0 20px rgba(56, 189, 248, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.14); }
+    .skin-card.equipped { border-color: #34d399; background: linear-gradient(160deg, rgba(16, 185, 129, 0.22), rgba(15, 34, 42, 0.92)); }
+    .skin-card-badge {
+      position: absolute;
+      top: 7px;
+      right: 7px;
+      font-size: 9px;
+      font-weight: 900;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.55);
+      color: #6ee7b7;
+    }
+    .skin-gem {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      transform: rotate(45deg);
+      margin: 4px auto 7px;
+      border: 2px solid rgba(255, 255, 255, 0.80);
+      box-shadow: 0 5px 16px rgba(0, 0, 0, 0.48), 0 0 14px var(--gem-glow, rgba(56, 189, 248, 0.28));
+    }
+    .skin-tier { font-size: 9px; font-weight: 900; letter-spacing: 0.08em; color: #94a3b8; }
+    .skin-name { font-size: 12px; font-weight: 800; line-height: 1.2; }
+    .skin-status { font-size: 11px; color: #facc15; font-weight: 800; margin-top: 2px; }
+    @media (max-height: 500px) {
+      .page-topbar { padding: 8px 14px; }
+      .page-title { font-size: 16px; }
+      .hangar-body { grid-template-columns: 1fr 330px; padding: 10px 14px; gap: 12px; }
+      .preview-dock { padding: 10px 14px; border-radius: 16px; gap: 8px; }
+      .hangar-panel { max-height: calc(100vh - 64px); padding: 10px 12px; border-radius: 16px; }
+      .skins-grid { gap: 7px; }
+      .skin-card { padding: 8px 6px; border-radius: 12px; gap: 2px; }
+      .skin-gem { width: 22px; height: 22px; margin: 2px auto 4px; border-radius: 7px; }
+      .skin-name { font-size: 11px; }
+      .skin-status { font-size: 10px; }
+    }
+
+    .medals-hero {
+      font-size: 38px;
+      letter-spacing: 8px;
+      margin-bottom: 8px;
+      color: #facc15;
+      text-shadow: 0 0 24px rgba(250, 204, 21, 0.55);
+    }
+
+    .modal-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .modal-btns button, .mode-card button {
+      padding: 11px 18px;
+      font-size: 13px;
+      font-weight: 900;
+      border-radius: 13px;
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+    }
+    .modal-btns button:hover { transform: translateY(-2px); filter: brightness(1.06); }
+    .modal-btns button:active { transform: translateY(2px); }
+    .btn-primary {
+      border: 1px solid rgba(125, 211, 252, 0.45);
+      color: #fff;
+      background: linear-gradient(155deg, #0284c7, #2563eb);
+      box-shadow: 0 4px 0 rgba(29, 78, 216, 0.65), 0 10px 22px rgba(37, 99, 235, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+    .btn-vs {
+      border: 1px solid rgba(253, 164, 175, 0.45);
+      color: #fff;
+      background: linear-gradient(155deg, #e11d48, #f97316);
+      box-shadow: 0 4px 0 rgba(190, 18, 60, 0.65), 0 10px 22px rgba(225, 29, 72, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+    .btn-green {
+      border: 1px solid rgba(110, 231, 183, 0.45);
+      color: #fff;
+      background: linear-gradient(155deg, #059669, #10b981);
+      box-shadow: 0 4px 0 rgba(4, 120, 87, 0.65), 0 10px 22px rgba(16, 185, 129, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+    .btn-amber {
+      border: 1px solid rgba(253, 230, 138, 0.45);
+      color: #fff;
+      background: linear-gradient(155deg, #d97706, #f59e0b);
+      box-shadow: 0 4px 0 rgba(180, 83, 9, 0.65), 0 10px 22px rgba(245, 158, 11, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+    .btn-ghost {
+      border: 1px solid rgba(148, 163, 184, 0.34);
+      color: #f8fafc;
+      background: rgba(30, 41, 59, 0.78);
+      box-shadow: 0 4px 0 rgba(15, 23, 42, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    }
+    @media (max-height: 500px) {
+      .modal { padding: 14px 18px; border-radius: 18px; }
+      .modal-emblem { width: 38px; height: 38px; margin-bottom: 6px; border-radius: 11px; }
+      .modal h2 { font-size: 19px; margin-bottom: 3px; }
+      .modal p.sub { font-size: 11px; margin-bottom: 10px; }
+      .setting-row { padding: 8px 12px; margin-bottom: 7px; border-radius: 11px; }
+      .modal-btns button, .mode-card button { padding: 8px 14px; font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="flash-fx"></div>
+  <div id="popups-layer"></div>
+
+  <!-- In-Game Top HUD -->
+  <div id="hud-top" class="hud-top hidden">
+    <div class="pill">
+      <div class="level-title" id="hud-level">Level 1 • Sky Citadel</div>
+      <div class="level-sub" id="hud-sub">Collect 2 Golden Stars!</div>
+    </div>
+
+    <div class="hud-center">
+      <div class="hud-seg" id="hud-weather"><span>🌤️</span> <span>Clear</span></div>
+      <div class="hud-seg" id="hud-stars-pill" style="color: #facc15;">
+        <span>★</span> <span id="hud-stars">0 / 2</span>
+      </div>
+      <div class="hud-seg" id="hud-combo-pill" style="display:none; color:#fde047; background:rgba(245,158,11,0.18); border-radius:999px; border:1px solid rgba(250,204,21,0.45);">
+        <span>🔥</span> <span>x<span id="hud-combo-txt">2</span></span>
+      </div>
+      <div class="hud-seg vs-pill" id="hud-vs-pill" style="display:none;">
+        <span id="vs-race-spans" style="display:flex; align-items:center; gap:9px;">
+          <span class="vs-you">You ★ <span id="vs-you-stars">0</span></span>
+          <span style="color:#64748b;">/ <span id="vs-target-stars">10</span> vs</span>
+          <span class="vs-ai">AI ★ <span id="vs-ai-stars">0</span></span>
+        </span>
+        <span id="vs-death-label" style="display:none; color:#fb7185;">💀 LAST BOT STANDING</span>
+      </div>
+      <div class="hud-seg shock-ready" id="hud-shock-pill" style="display:none;" title="Press Space to Shockwave!">
+        <span>⚡</span> <span id="hud-shock-txt">1</span>
+      </div>
+      <div class="hud-seg shield-off" id="hud-shield">
+        <span>🛡</span> <span id="hud-shield-txt">No Shield</span>
+      </div>
+      <div class="hud-seg stamina-wrap" id="hud-stamina-pill">
+        <div style="display:flex; justify-content:space-between; gap:8px; white-space:nowrap; font-size:10px; width:100%;">
+          <span>⚡ Stamina</span><span id="hud-stam-pct">100%</span>
+        </div>
+        <div class="stamina-bar-bg"><div id="hud-stam-fill" class="stamina-bar-fill"></div></div>
+      </div>
+      <div class="hud-seg">
+        <span style="color:var(--muted); font-weight:700;">Score</span> <span id="hud-score">0</span>
+      </div>
+    </div>
+
+    <div class="hud-actions">
+      <button class="hud-btn" id="btn-hud-home" title="Modes &amp; Hangar">🏠</button>
+      <button class="hud-btn" id="btn-quick-restart" title="Restart">↺</button>
+      <button class="hud-btn" id="btn-mute" title="Mute / Unmute">🔊</button>
+      <button class="hud-btn" id="btn-pause" title="Pause & Settings">⏸</button>
+    </div>
+  </div>
+
+  <div id="level-banner" class="level-banner">
+    <strong id="lb-title">LEVEL 1 • SKY CITADEL</strong>
+    <span id="lb-sub">Collect 2 Golden Stars!</span>
+  </div>
+
+  <!-- Auto-Disappearing Start-of-Play Controls Toast -->
+  <div id="controls-toast" class="controls-toast">
+    <span class="toast-kbd-hint">Move: <span class="keycap" id="kc-up">W</span><span class="keycap" id="kc-left">A</span><span class="keycap" id="kc-down">S</span><span class="keycap" id="kc-right">D</span> / <span class="keycap">↑←↓→</span></span>
+    <span class="toast-touch-hint">Move: <span class="keycap">Swipe</span> / <span class="keycap">D-Pad</span></span>
+    <span id="toast-shock-item">VS Shockwave: <span class="keycap">Space</span></span>
+    <span>★ Combo</span>
+    <span>🛡 Blocks 1 Hit</span>
+    <span style="color:#fb7185;">🔥 Ignores Shield</span>
+  </div>
+
+  <!-- Bottom Touch D-Pad -->
+  <div id="hud-bottom" class="hud-bottom hidden">
+    <div class="dpad">
+      <button id="dp-up" aria-label="Up">▲</button>
+      <button id="dp-shock" aria-label="Shockwave" style="display:none; color:#38bdf8;">⚡</button>
+      <button id="dp-left" aria-label="Left">◀</button>
+      <button id="dp-down" aria-label="Down">▼</button>
+      <button id="dp-right" aria-label="Right">▶</button>
+    </div>
+  </div>
+
+  <!-- Mobile Landscape Lock Screen -->
+  <div id="rotate-lock">
+    <div class="rotate-card">
+      <div class="rotate-icon">📱</div>
+      <h2 style="margin:0 0 8px; font-size:20px; font-weight:900; color:#38bdf8;">Rotate to Landscape</h2>
+      <p style="margin:0; font-size:13px; color:#cbd5e1; line-height:1.45;">Grid Dodger 3D plays in landscape mode on mobile for full 3D grid visibility and crisp controls.</p>
+    </div>
+  </div>
+
+  <!-- Main Home Screen Overlay -->
+  <div id="overlay-home" class="overlay">
+    <div class="home-card">
+      <canvas id="home-mascot-canvas" title="Click the bot to flip &amp; swap skins!"></canvas>
+      <div class="profile-strip">
+        <div class="wallet-badges">
+          <span class="wallet-pill" style="color:#facc15;">★ Bank: <span id="home-star-bank">0</span></span>
+          <span class="wallet-pill" style="color:#34d399;">🏆 VS Wins: <span id="home-vs-wins">0</span></span>
+          <span class="wallet-pill" style="color:#38bdf8;">Best: <span id="home-best-score">0</span></span>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-ghost" id="btn-home-settings" style="padding:5px 10px; border-radius:999px; display:grid; place-items:center; cursor:pointer;" title="Settings" aria-label="Settings">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#cbd5e1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <h1 class="logo-title">GRID DODGER 3D</h1>
+
+      <div class="mode-grid">
+        <button class="mode-tile adv-tile" id="btn-mode-adv">
+          <div class="mode-emblem">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M3 19L9.5 7.5L14 14.5L16.5 11L21 19H3Z" fill="#38bdf8" fill-opacity="0.28" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><path d="M17.5 3.5L18.3 5.2L20.1 5.5L18.8 6.8L19.1 8.6L17.5 7.7L15.9 8.6L16.2 6.8L14.9 5.5L16.7 5.2L17.5 3.5Z" fill="#facc15"/></svg>
+          </div>
+          <div class="mode-name">Adventure</div>
+          <div style="display:flex; gap:5px; align-items:center; justify-content:center; flex-wrap:nowrap;">
+            <span class="mode-badge" id="home-adv-badge">▶ LV 1</span>
+            <span class="mode-badge mode-map-link" id="btn-open-map" title="Browse All 100 Levels">🗺️ Map</span>
+          </div>
+        </button>
+
+        <button class="mode-tile vs-tile" id="btn-mode-vs">
+          <div class="mode-emblem">
+            <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4L20 4L20 9.5L10.5 19L5 13.5L14.5 4Z" fill="#fb7185" fill-opacity="0.25" stroke="#fb7185" stroke-width="1.8"/><path d="M9.5 4L4 4L4 9.5L13.5 19L19 13.5" stroke="#fda4af" stroke-width="1.8"/><path d="M4 20L7.5 16.5M20 20L16.5 16.5" stroke="#facc15" stroke-width="1.8"/></svg>
+          </div>
+          <div class="mode-name">VS AI Arena</div>
+          <div class="mode-badge">10×10 Duel</div>
+        </button>
+
+        <button class="mode-tile endless-tile" id="btn-mode-endless">
+          <div class="mode-emblem">
+            <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z" stroke="#c084fc" stroke-width="2.1"/><circle cx="12" cy="12" r="1.5" fill="#facc15"/></svg>
+          </div>
+          <div class="mode-name">Endless</div>
+          <div class="mode-badge" id="home-endless-badge">Best: 0 ★</div>
+        </button>
+      </div>
+
+      <button class="hangar-cta" id="btn-open-skins">
+        <div style="display:flex; align-items:center; gap:12px; text-align:left;">
+          <div class="hangar-cta-gem" id="home-skin-dot" style="background:linear-gradient(135deg,#0f172a 22%,#0ea5e9 62%,#67e8f9 100%);"></div>
+          <div>
+            <div style="font-size:13px; font-weight:900; letter-spacing:0.03em; color:#f8fafc;">BOT SKINS &amp; 3D PETS</div>
+            <div id="home-loadout-txt" style="font-size:11px; color:#94a3b8; font-weight:700; margin-top:1px;">Shadow Cyan • Solo Mode</div>
+          </div>
+        </div>
+        <span class="hangar-cta-pill">HANGAR →</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Live 3D Bot Skins & Companion Pets Hangar Page -->
+  <div id="overlay-skins" class="fullpage-overlay hidden">
+    <div class="page-topbar">
+      <div class="page-title-group">
+        <button class="hud-btn" id="btn-close-skins">← Back</button>
+        <div class="page-title">🤖 HANGAR • SKINS &amp; PETS</div>
+      </div>
+      <span class="wallet-pill" style="font-size:12px; color:#facc15;">★ Bank: <span id="skins-bank">0</span></span>
+    </div>
+
+    <div class="hangar-body">
+      <div class="preview-dock">
+        <div>
+          <div style="display:flex; align-items:center; gap:8px; margin-bottom:3px;">
+            <span id="skin-preview-tier" style="font-size:10px; font-weight:900; padding:2px 8px; border-radius:999px; background:rgba(56,189,248,0.22); color:#38bdf8;">STARTER</span>
+            <span id="skin-preview-name" style="font-size:18px; font-weight:900; color:#f8fafc;">Shadow Cyan</span>
+          </div>
+          <div id="skin-preview-perk" style="font-size:12px; color:#cbd5e1; font-weight:600;">Obsidian + Neon Cyan • Dual Ring</div>
+        </div>
+        <div class="preview-dock-actions">
+          <button class="btn-ghost" id="btn-hangar-emote" style="padding:10px 14px; border-radius:12px; font-size:12px; font-weight:800; cursor:pointer;" title="Pose &amp; Spin">🕺 Pose</button>
+          <button class="btn-primary" id="btn-skin-action" style="padding:10px 20px; border-radius:12px; font-size:13px; font-weight:900; cursor:pointer;">✓ Equipped</button>
+        </div>
+      </div>
+
+      <div class="hangar-panel">
+        <div class="seg-pill" style="width:100%; margin-bottom:12px; justify-content:center;">
+          <button class="seg-btn star-seg active" id="tab-hangar-skins" style="flex:1; padding:7px 10px;">🤖 Bot Skins (10)</button>
+          <button class="seg-btn star-seg" id="tab-hangar-pets" style="flex:1; padding:7px 10px;">🐾 Pets (5)</button>
+        </div>
+        <div id="skins-grid" class="skins-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dedicated Full-Screen 100-Level Adventure Map Page -->
+  <div id="overlay-menu" class="fullpage-overlay hidden">
+    <div class="page-topbar">
+      <div class="page-title-group">
+        <button class="hud-btn" id="btn-close-menu">← Home</button>
+        <div class="page-title">ADVENTURE MAP</div>
+        <span class="wallet-pill" id="campaign-summary" style="font-size:11px; color:#facc15;">Cleared 0 / 100 • ★ 0 / 300</span>
+      </div>
+      <div id="world-tabs" class="world-jump-bar"></div>
+      <button class="btn-primary" id="btn-play-current" style="padding:8px 16px; border-radius:12px; font-size:12px; font-weight:800; border:none; color:#fff; cursor:pointer;">▶ Play LV 1</button>
+    </div>
+    <div class="map-scroll" id="map-scroll">
+      <div class="map-inner" id="levels-grid"></div>
+    </div>
+  </div>
+
+  <!-- Dedicated VS AI Arena Mode Page -->
+  <div id="overlay-vs-lobby" class="fullpage-overlay hidden">
+    <div class="page-topbar">
+      <div class="page-title-group">
+        <button class="hud-btn" id="btn-close-vs-lobby">← Home</button>
+        <div class="page-title" style="background:linear-gradient(90deg,#fecdd3,#fb7185,#facc15); -webkit-background-clip:text; -webkit-text-fill-color:transparent;">VS AI ARENA</div>
+      </div>
+      <span class="wallet-pill" style="font-size:12px; color:#34d399;">🏆 VS Wins: <span id="lobby-vs-wins">0</span></span>
+    </div>
+
+    <div class="vs-stage">
+      <div class="vs-lobby-shell">
+        <div class="versus-banner">
+          <div class="fighter-panel player-side">
+            <div class="fighter-diamond">
+              <div class="fighter-diamond-bg" id="lobby-player-orb" style="background:#38bdf8;"></div>
+              <span class="fighter-diamond-icon">🤖</span>
+            </div>
+            <div class="fighter-info">
+              <span class="fighter-role">CHALLENGER</span>
+              <span class="fighter-name">YOU</span>
+              <div style="display:flex; align-items:center; gap:8px; margin-top:2px;">
+                <span style="font-size:11px; color:#38bdf8; font-weight:800;" id="lobby-skin-name">Cyan Striker</span>
+                <button class="btn-ghost" id="btn-lobby-skins" style="padding:3px 9px; font-size:10px; border-radius:999px; cursor:pointer;">🎨 Skins</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="vs-crest-wrap">
+            <div class="vs-crest"><span>VS</span></div>
+          </div>
+
+          <div class="fighter-panel rival-side">
+            <div class="fighter-diamond">
+              <div class="fighter-diamond-bg rival"></div>
+              <span class="fighter-diamond-icon">👾</span>
+            </div>
+            <div class="fighter-info">
+              <span class="fighter-role" style="color:#fda4af;">OPPONENT</span>
+              <span class="fighter-name" style="color:#fb7185;">CRIMSON RIVAL</span>
+              <div class="seg-pill" style="margin-top:3px;">
+                <button class="seg-btn active" data-ai="normal">Normal AI</button>
+                <button class="seg-btn" data-ai="pro">Pro AI</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="vs-mode-cards">
+          <div class="vs-mode-card stars-card active" data-vs-mode="stars" role="button" tabindex="0">
+            <div class="vs-mode-icon" style="border-color:rgba(250,204,21,0.45); background:rgba(250,204,21,0.10);">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="#facc15" stroke="#fde047" stroke-width="1.5" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </div>
+            <div class="vs-mode-title">STAR COLLECT</div>
+            <div class="vs-mode-sub">Vs Hovering Crimson Drone • First to Target ★ wins</div>
+            <div id="vs-target-wrap" style="margin-top:4px;">
+              <div class="seg-pill" id="vs-star-targets">
+                <button class="seg-btn star-seg" data-stars="5">5 ★ Blitz</button>
+                <button class="seg-btn star-seg active" data-stars="10">10 ★ Standard</button>
+                <button class="seg-btn star-seg" data-stars="15">15 ★ Marathon</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="vs-mode-card death-card" data-vs-mode="death" role="button" tabindex="0">
+            <div class="vs-mode-icon" style="border-color:rgba(251,113,133,0.45); background:rgba(225,29,72,0.14);">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fb7185" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5"/><line x1="5" y1="14" x2="9" y2="18"/><line x1="7" y1="17" x2="4" y2="20"/></svg>
+            </div>
+            <div class="vs-mode-title">TO DEATH (KO)</div>
+            <div class="vs-mode-sub">Vs Heavy Cyber Mech • ★ pickups fuel ⚡ Shockwaves</div>
+            <div class="vs-perk-pill" style="margin-top:4px; color:#fda4af; border-color:rgba(251,113,133,0.4);">😈 Aggressive AI Shoves</div>
+          </div>
+        </div>
+
+        <div class="vs-launch-bar">
+          <div class="vs-perks">
+            <span class="vs-perk-pill">💥 Bump Shoves</span>
+            <span class="vs-perk-pill">⚡ Space = Shockwave</span>
+            <span class="vs-perk-pill" id="vs-rule-goal">🏆 First to Target ★ or KO</span>
+          </div>
+          <button class="vs-enter-btn" id="btn-start-vs-match">⚔️ ENTER ARENA</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Level Clear Overlay -->
+  <div id="overlay-win" class="overlay hidden">
+    <div class="modal modal-win">
+      <div class="medals-hero" id="win-medals">★★★</div>
+      <h2 style="color:#34d399;" id="win-title">Level Cleared!</h2>
+      <p class="sub" id="win-sub">Awesome dodging!</p>
+      <div class="modal-btns">
+        <button class="btn-green" id="btn-next-level">Next Level →</button>
+        <button class="btn-ghost" id="btn-win-replay">Replay</button>
+        <button class="btn-ghost" id="btn-win-home">Home</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Adventure Game Over Overlay -->
+  <div id="overlay-dead" class="overlay hidden">
+    <div class="modal modal-dead">
+      <div class="modal-emblem" style="border-color:rgba(251,113,133,0.45); background:rgba(225,29,72,0.16);">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fb7185" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 20h20L12 2z" fill="#fb7185" fill-opacity="0.18"/><line x1="12" y1="9" x2="12" y2="14"/><circle cx="12" cy="17.2" r="0.8" fill="#fb7185"/></svg>
+      </div>
+      <h2 style="color:#fb7185;">Wiped Out!</h2>
+      <p class="sub" id="dead-reason">Hit by obstacle!</p>
+      <div class="modal-btns">
+        <button class="btn-primary" id="btn-retry">Retry Level</button>
+        <button class="btn-amber" id="btn-revive">🛡 Revive + Shield</button>
+        <button class="btn-ghost" id="btn-dead-home">Home</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VS AI Result Overlay -->
+  <div id="overlay-vs" class="overlay hidden">
+    <div class="modal modal-win" style="max-width: 460px;">
+      <div class="modal-emblem" style="border-color:rgba(250,204,21,0.45); background:rgba(250,204,21,0.12);">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#facc15" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" fill="#facc15" fill-opacity="0.22"/></svg>
+      </div>
+      <h2 id="vs-end-title">You Win! 🏆</h2>
+      <p class="sub" id="vs-end-sub">Rival AI was eliminated!</p>
+      <div class="vs-result-cards">
+        <div class="vs-score-box" style="border-color:rgba(56,189,248,0.45);">
+          <div style="font-size:10px; font-weight:800; color:#94a3b8;">YOU</div>
+          <div style="font-size:22px; font-weight:900; color:#38bdf8;">★ <span id="vs-final-you">0</span></div>
+        </div>
+        <div class="vs-score-box" style="border-color:rgba(251,113,133,0.45);">
+          <div style="font-size:10px; font-weight:800; color:#94a3b8;">RIVAL AI</div>
+          <div style="font-size:22px; font-weight:900; color:#fb7185;">★ <span id="vs-final-ai">0</span></div>
+        </div>
+      </div>
+      <div class="modal-btns">
+        <button class="btn-vs" id="btn-vs-rematch">⚔️ Rematch</button>
+        <button class="btn-ghost" id="btn-vs-home">🏠 Home</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause & Settings Modal -->
+  <div id="overlay-settings" class="overlay hidden">
+    <div class="modal" style="max-width: 440px;">
+      <h2 id="settings-title">⚙️ Settings</h2>
+      <p class="sub" id="settings-sub">Adjust audio volume &amp; match options</p>
+
+      <div class="setting-row">
+        <div class="setting-label"><span>🎵 Music Volume</span><span id="set-music-val">70%</span></div>
+        <input type="range" min="0" max="100" value="70" class="vol-slider" id="set-music-slider" />
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-label"><span>🔊 SFX Volume</span><span id="set-sfx-val">85%</span></div>
+        <input type="range" min="0" max="100" value="85" class="vol-slider" id="set-sfx-slider" />
+      </div>
+
+      <div class="modal-btns" style="margin-bottom: 12px;">
+        <button class="btn-ghost" id="btn-set-mute">🔊 Sound: ON</button>
+        <button class="btn-ghost" id="btn-set-cam">📷 Reset View</button>
+      </div>
+
+      <div class="modal-btns" id="settings-ingame-btns" style="display:none;">
+        <button class="btn-green" id="btn-set-resume">▶ Resume</button>
+        <button class="btn-primary" id="btn-set-restart">↺ Restart</button>
+        <button class="btn-ghost" id="btn-set-levels">🗺️ Levels</button>
+        <button class="btn-ghost" id="btn-set-home">🏠 Home</button>
+      </div>
+
+      <div class="modal-btns" id="settings-home-btns">
+        <button class="btn-primary" id="btn-set-done">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="vendor/three.min.js"></script>
+  <script src="vendor/GLTFLoader.js"></script>
+  <script src="sdk-wrapper.js?v=117"></script>
+  <script src="audio.js?v=117"></script>
+  <script src="levels.js?v=117"></script>
+  <script src="game.js?v=117"></script>
+  <script>
+    (async function () {
+      await window.CGWrapper.init();
+      window.CGWrapper.loadingStart();
+
+      let progress = window.CGWrapper.loadProgress();
+      let selectedLevel = progress.unlockedLevel || 1;
+      let vsSubMode = "stars";
+      let vsTargetStars = 10;
+      let vsAiTier = "normal";
+      let skinsReturnTarget = "home";
+      let muted = !!progress.muted;
+      let audioUnlocked = false;
+
+      window.AudioFX.setMusicVolume(progress.musicVolume ?? 0.7);
+      window.AudioFX.setSfxVolume(progress.sfxVolume ?? 0.85);
+      window.AudioFX.muted = muted;
+
+      const hudTop = document.getElementById("hud-top");
+      const hudBottom = document.getElementById("hud-bottom");
+      const overlayHome = document.getElementById("overlay-home");
+      const overlaySkins = document.getElementById("overlay-skins");
+      const overlayMenu = document.getElementById("overlay-menu");
+      const overlayVsLobby = document.getElementById("overlay-vs-lobby");
+      const overlaySettings = document.getElementById("overlay-settings");
+      const overlayWin = document.getElementById("overlay-win");
+      const overlayDead = document.getElementById("overlay-dead");
+      const overlayVs = document.getElementById("overlay-vs");
+      const bannerEl = document.getElementById("level-banner");
+      const controlsToast = document.getElementById("controls-toast");
+      const popupsLayer = document.getElementById("popups-layer");
+      const flashEl = document.getElementById("flash-fx");
+      let bannerTimer = null;
+      let controlsTimer = null;
+      const heldOrder = [];
+
+      function ensureMusicStarted() {
+        if (!audioUnlocked && !muted) {
+          audioUnlocked = true;
+          window.AudioFX.startMusic();
+        }
+        if (window.screen?.orientation?.lock) {
+          window.screen.orientation.lock("landscape").catch(() => {});
+        }
+      }
+
+      function spawnPopup(x, y, text, color) {
+        const el = document.createElement("div");
+        el.className = "float-pop";
+        el.textContent = text;
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        el.style.color = color || "#facc15";
+        popupsLayer.appendChild(el);
+        setTimeout(() => el.remove(), 950);
+      }
+
+      function flashScreen(rgba) {
+        flashEl.style.background = rgba;
+        flashEl.style.opacity = "1";
+        setTimeout(() => { flashEl.style.opacity = "0"; }, 110);
+      }
+
+      function showBanner(title, sub) {
+        document.getElementById("lb-title").textContent = title;
+        document.getElementById("lb-sub").textContent = sub;
+        bannerEl.classList.add("show");
+        clearTimeout(bannerTimer);
+        bannerTimer = setTimeout(() => bannerEl.classList.remove("show"), 2000);
+      }
+
+      let controlsShownSolo = false;
+      let controlsShownVs = false;
+      function dismissControlsToast() {
+        clearTimeout(controlsTimer);
+        controlsToast.classList.remove("show");
+      }
+      function showControlsToast(isVs) {
+        if (isVs ? controlsShownVs : controlsShownSolo) return;
+        if (isVs) controlsShownVs = true;
+        else controlsShownSolo = true;
+        document.getElementById("toast-shock-item").style.display = isVs ? "inline" : "none";
+        controlsToast.classList.add("show");
+        clearTimeout(controlsTimer);
+        controlsTimer = setTimeout(dismissControlsToast, 2800);
+      }
+
+      function syncSettingsUI() {
+        const mPct = Math.round((window.AudioFX.musicVolume ?? 0.7) * 100);
+        const sPct = Math.round((window.AudioFX.sfxVolume ?? 0.85) * 100);
+        document.getElementById("set-music-slider").value = mPct;
+        document.getElementById("set-music-val").textContent = `${mPct}%`;
+        document.getElementById("set-sfx-slider").value = sPct;
+        document.getElementById("set-sfx-val").textContent = `${sPct}%`;
+        document.getElementById("btn-mute").textContent = muted ? "🔇" : "🔊";
+        document.getElementById("btn-set-mute").textContent = muted ? "🔇 Sound: OFF" : "🔊 Sound: ON";
+      }
+
+      function refreshHomeStats() {
+        document.getElementById("home-star-bank").textContent = progress.starBank || 0;
+        document.getElementById("home-vs-wins").textContent = progress.vsWins || 0;
+        document.getElementById("home-best-score").textContent = progress.bestScore || 0;
+        const capLv = Math.min(100, selectedLevel);
+        document.getElementById("home-adv-badge").textContent = `▶ LV ${capLv}`;
+        document.getElementById("home-endless-badge").textContent = `Best: ${progress.bestEndlessStars || 0} ★`;
+
+        const eqSkin = (window.BOT_SKINS || []).find((s) => s.id === (progress.equippedSkin || "cyan"));
+        const eqPet = (window.BOT_PETS || []).find((p) => p.id === (progress.equippedPet || "none"));
+        if (eqSkin) {
+          document.getElementById("home-skin-dot").style.background = eqSkin.swatch;
+        }
+        const sName = eqSkin ? eqSkin.name : "Shadow Cyan";
+        const pName = eqPet && eqPet.id !== "none" ? eqPet.name : "Solo Mode";
+        document.getElementById("home-loadout-txt").textContent = `${sName} • ${pName}`;
+      }
+
+      function refreshVsLobby() {
+        document.getElementById("lobby-vs-wins").textContent = progress.vsWins || 0;
+        const eq = (window.BOT_SKINS || []).find((s) => s.id === (progress.equippedSkin || "cyan")) || { name: "Cyan Striker", swatch: "#38bdf8" };
+        document.getElementById("lobby-skin-name").textContent = eq.name;
+        document.getElementById("lobby-player-orb").style.background = eq.swatch;
+      }
+
+      if (navigator.keyboard && navigator.keyboard.getLayoutMap) {
+        navigator.keyboard.getLayoutMap().then((map) => {
+          const up = (map.get("KeyW") || "W").toUpperCase();
+          const left = (map.get("KeyA") || "A").toUpperCase();
+          const down = (map.get("KeyS") || "S").toUpperCase();
+          const right = (map.get("KeyD") || "D").toUpperCase();
+          document.getElementById("kc-up").textContent = up;
+          document.getElementById("kc-left").textContent = left;
+          document.getElementById("kc-down").textContent = down;
+          document.getElementById("kc-right").textContent = right;
+        }).catch(() => {});
+      }
+
+      const WORLD_THEMES = {
+        1: { accent: "#38bdf8", glow: "rgba(56, 189, 248, 0.18)", border: "rgba(56, 189, 248, 0.35)" },
+        2: { accent: "#fbbf24", glow: "rgba(251, 191, 36, 0.16)", border: "rgba(251, 191, 36, 0.35)" },
+        3: { accent: "#fb7185", glow: "rgba(251, 113, 133, 0.16)", border: "rgba(251, 113, 133, 0.35)" },
+        4: { accent: "#c084fc", glow: "rgba(192, 132, 252, 0.18)", border: "rgba(192, 132, 252, 0.35)" },
+        5: { accent: "#f97316", glow: "rgba(249, 115, 22, 0.20)", border: "rgba(249, 115, 22, 0.40)" },
+      };
+
+      function renderLevelGrid() {
+        const worlds = window.GameLevels.WORLDS;
+        const totalLevels = window.GameLevels.TOTAL_CAMPAIGN_LEVELS;
+        const clearedCount = (progress.clearedLevels || []).filter((l) => l <= totalLevels).length;
+        const totalMedals = Object.values(progress.levelMedals || {}).reduce((acc, m) => acc + (m || 0), 0);
+        document.getElementById("campaign-summary").textContent =
+          `Cleared ${clearedCount} / ${totalLevels} • ★ ${totalMedals} / ${totalLevels * 3}`;
+
+        const tabsEl = document.getElementById("world-tabs");
+        tabsEl.innerHTML = "";
+        for (const w of worlds) {
+          const tb = document.createElement("button");
+          tb.className = "world-jump-btn";
+          tb.textContent = `${w.icon} W${w.id}`;
+          tb.title = `${w.name} (${w.start}–${w.end})`;
+          tb.addEventListener("click", () => {
+            const sec = document.getElementById(`world-sec-${w.id}`);
+            if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+          tabsEl.appendChild(tb);
+        }
+
+        const container = document.getElementById("levels-grid");
+        container.innerHTML = "";
+        const unlockedMax = progress.unlockedLevel || 1;
+
+        for (const w of worlds) {
+          const wt = WORLD_THEMES[w.id] || WORLD_THEMES[1];
+          const sec = document.createElement("section");
+          sec.className = "world-chapter";
+          sec.id = `world-sec-${w.id}`;
+          sec.style.setProperty("--w-accent", wt.accent);
+          sec.style.setProperty("--w-glow", wt.glow);
+          sec.style.setProperty("--w-border", wt.border);
+
+          let wCleared = 0;
+          let wMedals = 0;
+          for (let lv = w.start; lv <= w.end; lv++) {
+            if ((progress.clearedLevels || []).includes(lv)) wCleared++;
+            wMedals += (progress.levelMedals || {})[String(lv)] || 0;
+          }
+          sec.innerHTML = `
+            <div class="world-header">
+              <h3>${w.icon} WORLD 0${w.id} • ${w.name}</h3>
+              <span class="world-range">${wCleared} / 20 Cleared • ★ ${wMedals} / 60</span>
+            </div>
+          `;
+
+          const rowsWrap = document.createElement("div");
+          rowsWrap.className = "trail-rows";
+
+          for (let rowIdx = 0; rowIdx < 4; rowIdx++) {
+            const row = document.createElement("div");
+            row.className = "trail-row" + (rowIdx % 2 === 1 ? " reverse" : "");
+
+            for (let col = 0; col < 5; col++) {
+              const lv = w.start + rowIdx * 5 + col;
+              const cfg = window.GameLevels.getLevelConfig(lv);
+              const unlocked = lv <= unlockedMax;
+              const cleared = (progress.clearedLevels || []).includes(lv);
+              const isCurrent = lv === unlockedMax;
+              const isBoss = lv % 10 === 0;
+              const medals = (progress.levelMedals || {})[String(lv)] || 0;
+
+              const slot = document.createElement("div");
+              slot.className = "node-slot";
+              if (isCurrent) slot.id = "current-level-node";
+
+              const btn = document.createElement("button");
+              btn.className =
+                "path-node " +
+                (cleared ? "cleared" : unlocked ? "unlocked" : "locked") +
+                (isCurrent ? " current" : "") +
+                (isBoss ? " boss" : "");
+              btn.disabled = !unlocked;
+              btn.title = unlocked ? `Level ${lv}: ${cfg.name} (${cfg.weather})` : `Unlock Level ${lv - 1} first`;
+
+              const wInfo = window.GameLevels.WEATHER_INFO[cfg.weather || "clear"];
+              const cornerBadge = isBoss ? "👑" : (unlocked ? (cfg.cannonWalls > 0 ? "💣" : wInfo.icon) : "🔒");
+
+              btn.innerHTML = `
+                <div class="node-diamond"></div>
+                <span class="node-num">${String(lv).padStart(2, "0")}</span>
+                <span class="node-corner">${cornerBadge}</span>
+              `;
+              btn.addEventListener("click", () => {
+                selectedLevel = lv;
+                startAdventure(lv);
+              });
+
+              const meta = document.createElement("div");
+              meta.className = "node-meta";
+              if (isCurrent) {
+                meta.innerHTML = `<span class="node-next-tag">NEXT</span>`;
+              } else if (unlocked) {
+                meta.textContent = "★".repeat(medals) + "☆".repeat(3 - medals);
+              } else {
+                meta.textContent = "";
+              }
+
+              slot.appendChild(btn);
+              slot.appendChild(meta);
+              row.appendChild(slot);
+            }
+            rowsWrap.appendChild(row);
+          }
+
+          sec.appendChild(rowsWrap);
+          container.appendChild(sec);
+        }
+
+        document.getElementById("btn-play-current").textContent = `▶ Play LV ${selectedLevel}`;
+      }
+
+      let hangarTab = "skins";
+      let previewSkinId = progress.equippedSkin || "cyan";
+      let previewPetId = progress.equippedPet || "none";
+
+      function updatePreviewDock() {
+        const isPets = hangarTab === "pets";
+        const item = isPets
+          ? ((window.BOT_PETS || []).find((p) => p.id === previewPetId) || window.BOT_PETS[0])
+          : ((window.BOT_SKINS || []).find((s) => s.id === previewSkinId) || window.BOT_SKINS[0]);
+        const unlocked = isPets
+          ? (item.id === "none" || (progress.unlockedPets || []).includes(item.id))
+          : (progress.unlockedSkins || ["cyan"]).includes(item.id);
+        const equipped = isPets
+          ? ((progress.equippedPet || "none") === item.id)
+          : ((progress.equippedSkin || "cyan") === item.id);
+
+        document.getElementById("skin-preview-tier").textContent = item.tier || (isPets ? "PET" : "SKIN");
+        document.getElementById("skin-preview-name").textContent = item.name;
+        document.getElementById("skin-preview-perk").textContent = item.perk || "Custom 3D Loadout";
+
+        const actBtn = document.getElementById("btn-skin-action");
+        if (equipped) {
+          actBtn.className = "btn-green";
+          actBtn.textContent = "✓ Equipped";
+          actBtn.disabled = true;
+          actBtn.style.opacity = "0.75";
+        } else if (unlocked) {
+          actBtn.className = "btn-primary";
+          actBtn.textContent = isPets ? "Equip Pet" : "Equip Skin";
+          actBtn.disabled = false;
+          actBtn.style.opacity = "1";
+        } else if ((progress.starBank || 0) >= item.cost) {
+          actBtn.className = "btn-amber";
+          actBtn.textContent = `★ Unlock & Equip (${item.cost} ★)`;
+          actBtn.disabled = false;
+          actBtn.style.opacity = "1";
+        } else {
+          actBtn.className = "btn-ghost";
+          actBtn.textContent = `Need ${item.cost} ★`;
+          actBtn.disabled = false;
+          actBtn.style.opacity = "0.75";
+        }
+      }
+
+      function renderSkinsGrid() {
+        document.getElementById("skins-bank").textContent = progress.starBank || 0;
+        document.getElementById("tab-hangar-skins").classList.toggle("active", hangarTab === "skins");
+        document.getElementById("tab-hangar-pets").classList.toggle("active", hangarTab === "pets");
+
+        const grid = document.getElementById("skins-grid");
+        grid.innerHTML = "";
+        const isPets = hangarTab === "pets";
+        const list = isPets ? (window.BOT_PETS || []) : (window.BOT_SKINS || []);
+
+        for (const item of list) {
+          const unlocked = isPets
+            ? (item.id === "none" || (progress.unlockedPets || []).includes(item.id))
+            : (progress.unlockedSkins || ["cyan"]).includes(item.id);
+          const equipped = isPets
+            ? ((progress.equippedPet || "none") === item.id)
+            : ((progress.equippedSkin || "cyan") === item.id);
+          const previewing = (isPets ? previewPetId : previewSkinId) === item.id;
+
+          const card = document.createElement("button");
+          card.className = "skin-card" + (equipped ? " equipped" : "") + (previewing ? " previewing" : "");
+          const glowCol = "#" + ((item.ringHex || 0x38bdf8).toString(16).padStart(6, "0"));
+          card.style.setProperty("--gem-glow", glowCol + "66");
+          card.innerHTML = `
+            ${equipped ? '<span class="skin-card-badge">✓ ON</span>' : ""}
+            <div class="skin-gem" style="background:${item.swatch};"></div>
+            <div class="skin-tier">${item.tier || (isPets ? "PET" : "SKIN")}</div>
+            <div class="skin-name">${item.name}</div>
+            <div class="skin-status" style="color:${equipped ? "#34d399" : unlocked ? "#38bdf8" : "#facc15"};">${equipped ? "EQUIPPED" : (unlocked ? "OWNED" : `🔒 ${item.cost} ★`)}</div>
+          `;
+          card.addEventListener("click", () => {
+            if (isPets) {
+              previewPetId = item.id;
+              game.applyPlayerPet(item.id);
+              game.playShowcaseEmote("Wave", 1100);
+            } else {
+              previewSkinId = item.id;
+              game.applyPlayerSkin(item.id);
+            }
+            window.AudioFX.hop();
+            renderSkinsGrid();
+          });
+          grid.appendChild(card);
+        }
+        updatePreviewDock();
+      }
+
+      const HANGAR_EMOTES = ["Wave", "Jump", "Dance", "ThumbsUp"];
+      let hangarEmoteIdx = 0;
+      document.getElementById("btn-hangar-emote").addEventListener("click", () => {
+        ensureMusicStarted();
+        const clip = HANGAR_EMOTES[hangarEmoteIdx % HANGAR_EMOTES.length];
+        hangarEmoteIdx++;
+        game.showcaseYawOffset += 0.16;
+        game.playShowcaseEmote(clip, 1500);
+        window.AudioFX.hop();
+      });
+
+      let hangarDragX = null;
+      overlaySkins.addEventListener("pointerdown", (e) => {
+        if (e.target.closest(".hangar-panel, .preview-dock, .page-topbar, button")) return;
+        hangarDragX = e.clientX;
+      });
+      window.addEventListener("pointermove", (e) => {
+        if (hangarDragX === null) return;
+        const dx = e.clientX - hangarDragX;
+        hangarDragX = e.clientX;
+        game.showcaseYawOffset += dx * 0.008;
+      });
+      window.addEventListener("pointerup", () => { hangarDragX = null; });
+
+      document.getElementById("tab-hangar-skins").addEventListener("click", () => {
+        hangarTab = "skins";
+        renderSkinsGrid();
+      });
+      document.getElementById("tab-hangar-pets").addEventListener("click", () => {
+        hangarTab = "pets";
+        renderSkinsGrid();
+      });
+
+      document.getElementById("btn-skin-action").addEventListener("click", () => {
+        const isPets = hangarTab === "pets";
+        const item = isPets
+          ? (window.BOT_PETS || []).find((p) => p.id === previewPetId)
+          : (window.BOT_SKINS || []).find((s) => s.id === previewSkinId);
+        if (!item) return;
+        const unlocked = isPets
+          ? (item.id === "none" || (progress.unlockedPets || []).includes(item.id))
+          : (progress.unlockedSkins || ["cyan"]).includes(item.id);
+
+        if (unlocked) {
+          if (isPets) {
+            progress.equippedPet = item.id;
+            game.applyPlayerPet(item.id);
+          } else {
+            progress.equippedSkin = item.id;
+            game.applyPlayerSkin(item.id);
+          }
+          window.CGWrapper.saveProgress(progress);
+          window.AudioFX.shieldPickup();
+          renderSkinsGrid();
+        } else if ((progress.starBank || 0) >= item.cost) {
+          progress.starBank -= item.cost;
+          if (isPets) {
+            progress.unlockedPets.push(item.id);
+            progress.equippedPet = item.id;
+            game.applyPlayerPet(item.id);
+          } else {
+            progress.unlockedSkins.push(item.id);
+            progress.equippedSkin = item.id;
+            game.applyPlayerSkin(item.id);
+          }
+          window.CGWrapper.saveProgress(progress);
+          window.AudioFX.levelWin();
+          renderSkinsGrid();
+          refreshHomeStats();
+        } else {
+          window.AudioFX.bump();
+        }
+      });
+
+      const homeMascot = new window.HomeMascotStage(document.getElementById("home-mascot-canvas"));
+
+      const game = new window.StarQuestGame(document.getElementById("game-canvas"), {
+        onPopup: spawnPopup,
+        onFlash: flashScreen,
+        onAssetsReady: () => window.CGWrapper.loadingStop(),
+        onSync: (info) => {
+          const isVs = info.gameMode === "vs_ai";
+          document.getElementById("hud-stars-pill").style.display = isVs ? "none" : "flex";
+          document.getElementById("hud-vs-pill").style.display = isVs ? "flex" : "none";
+          document.getElementById("hud-shock-pill").style.display = isVs ? "flex" : "none";
+          document.getElementById("hud-stamina-pill").style.display = isVs ? "none" : "flex";
+          document.getElementById("dp-shock").style.display = isVs ? "block" : "none";
+
+          if (isVs) {
+            const isDeath = info.vsSubMode === "death";
+            document.getElementById("hud-level").textContent = isDeath ? "💀 VS Deathmatch • 10×10" : "⚔️ VS Star Race • 10×10";
+            document.getElementById("hud-sub").textContent = isDeath
+              ? "Last Bot Standing! ★ fuels ⚡ Shockwave!"
+              : `First to ${info.vsTargetStars} ★ OR Last Bot Standing!`;
+            document.getElementById("vs-race-spans").style.display = isDeath ? "none" : "flex";
+            document.getElementById("vs-death-label").style.display = isDeath ? "inline" : "none";
+            document.getElementById("vs-you-stars").textContent = info.starsCollected;
+            document.getElementById("vs-target-stars").textContent = info.vsTargetStars;
+            document.getElementById("vs-ai-stars").textContent = info.rivalStars;
+
+            const shPill = document.getElementById("hud-shock-pill");
+            shPill.className = "hud-seg " + (info.shockwaveCharges > 0 ? "shock-ready" : "shock-empty");
+            document.getElementById("hud-shock-txt").textContent = `${info.shockwaveCharges}`;
+          } else if (info.gameMode === "endless") {
+            document.getElementById("hud-level").textContent = `♾️ Endless • Wave ${info.endlessWave || 1}`;
+            document.getElementById("hud-sub").textContent = "Survive waves & bank ★ Stars!";
+            document.getElementById("hud-stars").textContent = `${info.starsCollected}`;
+          } else {
+            document.getElementById("hud-level").textContent = `Level ${info.level.level} • ${info.level.name}`;
+            document.getElementById("hud-sub").textContent = info.level.subtitle;
+            document.getElementById("hud-stars").textContent = `${info.starsCollected} / ${info.level.starsRequired}`;
+          }
+
+          document.getElementById("hud-score").textContent = info.score;
+          const comboEl = document.getElementById("hud-combo-pill");
+          if ((info.comboCount || 0) >= 2) {
+            comboEl.style.display = "flex";
+            document.getElementById("hud-combo-txt").textContent = `${info.comboCount}`;
+          } else {
+            comboEl.style.display = "none";
+          }
+          const wInfo = window.GameLevels.WEATHER_INFO[info.level.weather || "clear"];
+          document.getElementById("hud-weather").innerHTML = `<span>${wInfo.icon}</span> <span>${wInfo.label}</span>`;
+
+          const pct = Math.round(info.stamina ?? 100);
+          document.getElementById("hud-stam-pct").textContent = `${pct}%`;
+          const fill = document.getElementById("hud-stam-fill");
+          fill.style.width = `${pct}%`;
+          fill.classList.toggle("low", pct < 30 || info.fatigued);
+
+          const shEl = document.getElementById("hud-shield");
+          const shTxt = document.getElementById("hud-shield-txt");
+          if (info.hasShield) {
+            shEl.className = "hud-seg shield-on";
+            shTxt.textContent = "Shield Active";
+          } else {
+            shEl.className = "hud-seg shield-off";
+            shTxt.textContent = "No Shield";
+          }
+        },
+        onLevelWin: (lv, score, medals, starsEarned) => {
+          if (!progress.clearedLevels.includes(lv)) progress.clearedLevels.push(lv);
+          if (lv >= progress.unlockedLevel) progress.unlockedLevel = lv + 1;
+          progress.levelMedals[String(lv)] = Math.max(progress.levelMedals[String(lv)] || 0, medals);
+          const bossBonus = lv % 10 === 0 ? 50 : 0;
+          const earnedBank = starsEarned * 12 + medals * 15 + bossBonus;
+          progress.starBank = (progress.starBank || 0) + earnedBank;
+          progress.bestScore = Math.max(progress.bestScore || 0, score);
+          window.CGWrapper.saveProgress(progress);
+          selectedLevel = lv + 1;
+
+          document.getElementById("win-medals").textContent = "★".repeat(medals) + "☆".repeat(3 - medals);
+          document.getElementById("win-title").textContent = `Level ${lv} Cleared!`;
+          document.getElementById("win-sub").textContent = `Score: ${score} • Banked +${earnedBank} ★!`;
+          overlayWin.classList.remove("hidden");
+        },
+        onEndlessWave: (wave, weather) => {
+          const wInfo = window.GameLevels.WEATHER_INFO[weather || "clear"];
+          showBanner(`♾️ WAVE ${wave} • ${wInfo.label.toUpperCase()}`, wInfo.effect);
+        },
+        onGameOver: (reason, lv, score, meta = {}) => {
+          progress.bestScore = Math.max(progress.bestScore || 0, score);
+          if (meta.gameMode === "endless") {
+            const stars = meta.starsCollected || 0;
+            const wave = meta.wave || 1;
+            const banked = stars * 12 + wave * 15;
+            progress.starBank = (progress.starBank || 0) + banked;
+            progress.bestEndlessStars = Math.max(progress.bestEndlessStars || 0, stars);
+            progress.bestEndlessScore = Math.max(progress.bestEndlessScore || 0, score);
+            document.getElementById("dead-reason").textContent =
+              `${reason} (Wave ${wave} • +${banked} ★ banked • Score ${score})`;
+            document.getElementById("btn-retry").textContent = "Retry Endless";
+          } else {
+            document.getElementById("dead-reason").textContent = `${reason} (Level ${lv} • Score ${score})`;
+            document.getElementById("btn-retry").textContent = "Retry Level";
+          }
+          window.CGWrapper.saveProgress(progress);
+          overlayDead.classList.remove("hidden");
+        },
+        onVsEnd: (playerWon, reason, pStars, rStars, score) => {
+          if (playerWon) progress.vsWins = (progress.vsWins || 0) + 1;
+          const vsBank = pStars * 10 + (playerWon ? 60 : 15);
+          progress.starBank = (progress.starBank || 0) + vsBank;
+          progress.bestScore = Math.max(progress.bestScore || 0, score);
+          window.CGWrapper.saveProgress(progress);
+
+          document.getElementById("vs-end-title").textContent = playerWon ? "You Win! 🏆" : "Rival AI Wins!";
+          document.getElementById("vs-end-title").style.color = playerWon ? "#34d399" : "#fb7185";
+          document.getElementById("vs-end-sub").textContent = `${reason} (Score: ${score} • +${vsBank} ★ banked)`;
+          document.getElementById("vs-final-you").textContent = pStars;
+          document.getElementById("vs-final-ai").textContent = rStars;
+          overlayVs.classList.remove("hidden");
+        },
+      });
+
+      game.applyPlayerSkin(progress.equippedSkin || "cyan");
+      game.applyPlayerPet(progress.equippedPet || "none");
+
+      function hideAllOverlays() {
+        homeMascot.setActive(false);
+        overlayHome.classList.add("hidden");
+        overlaySkins.classList.add("hidden");
+        overlayMenu.classList.add("hidden");
+        overlayVsLobby.classList.add("hidden");
+        overlaySettings.classList.add("hidden");
+        overlayWin.classList.add("hidden");
+        overlayDead.classList.add("hidden");
+        overlayVs.classList.add("hidden");
+      }
+
+      function showHome() {
+        heldOrder.length = 0;
+        game.setHeldDir(null);
+        game.resetHomeHero();
+        window.CGWrapper.gameplayStop();
+        hideAllOverlays();
+        controlsToast.classList.remove("show");
+        hudTop.classList.add("hidden");
+        hudBottom.classList.add("hidden");
+        refreshHomeStats();
+        overlayHome.classList.remove("hidden");
+        homeMascot.setActive(true);
+      }
+
+      function openSettings(inGame) {
+        ensureMusicStarted();
+        heldOrder.length = 0;
+        game.setHeldDir(null);
+        syncSettingsUI();
+        document.getElementById("settings-title").textContent = inGame ? "⏸ Paused & Settings" : "⚙️ Settings";
+        document.getElementById("settings-sub").textContent = inGame
+          ? "Adjust audio or restart / exit match"
+          : "Adjust audio volume & camera defaults";
+        document.getElementById("settings-ingame-btns").style.display = inGame ? "flex" : "none";
+        document.getElementById("settings-home-btns").style.display = inGame ? "none" : "flex";
+        document.getElementById("btn-set-levels").style.display = game.gameMode === "adventure" ? "inline-block" : "none";
+        if (inGame && game.state === "playing") {
+          game.state = "paused";
+          window.CGWrapper.gameplayStop();
+        }
+        overlaySettings.classList.remove("hidden");
+      }
+
+      function resumeFromSettings() {
+        overlaySettings.classList.add("hidden");
+        if (game.state === "paused") {
+          game.state = "playing";
+          window.CGWrapper.gameplayStart();
+        }
+      }
+
+      function restartActiveMatch() {
+        overlaySettings.classList.add("hidden");
+        if (game.gameMode === "vs_ai") startVs();
+        else if (game.gameMode === "endless") startEndless();
+        else startAdventure(game.levelCfg.level || selectedLevel);
+      }
+
+      function startEndless() {
+        ensureMusicStarted();
+        hideAllOverlays();
+        hudTop.classList.remove("hidden");
+        hudBottom.classList.remove("hidden");
+        document.getElementById("btn-pause").textContent = "⏸";
+        game.startEndless(true);
+        showBanner("♾️ ENDLESS SURVIVAL", "Survive infinite escalating waves & bank ★ Stars!");
+        showControlsToast(false);
+      }
+
+      function openAdventureMap() {
+        ensureMusicStarted();
+        renderLevelGrid();
+        hideAllOverlays();
+        overlayMenu.classList.remove("hidden");
+        const curEl = document.getElementById("current-level-node");
+        if (curEl) {
+          requestAnimationFrame(() => curEl.scrollIntoView({ behavior: "smooth", block: "center" }));
+        }
+      }
+
+      function openVsLobby() {
+        ensureMusicStarted();
+        refreshVsLobby();
+        hideAllOverlays();
+        overlayVsLobby.classList.remove("hidden");
+      }
+
+      function startAdventure(lv, skipAudioUnlock) {
+        if (!skipAudioUnlock) ensureMusicStarted();
+        hideAllOverlays();
+        hudTop.classList.remove("hidden");
+        hudBottom.classList.remove("hidden");
+        document.getElementById("btn-pause").textContent = "⏸";
+        game.loadLevel(lv, true);
+        showBanner(`LEVEL ${game.levelCfg.level} • ${game.levelCfg.name.toUpperCase()}`, game.levelCfg.subtitle);
+        showControlsToast(false);
+      }
+
+      function startVs() {
+        ensureMusicStarted();
+        hideAllOverlays();
+        hudTop.classList.remove("hidden");
+        hudBottom.classList.remove("hidden");
+        document.getElementById("btn-pause").textContent = "⏸";
+        game.startVsAI(true, { subMode: vsSubMode, targetStars: vsTargetStars, aiTier: vsAiTier });
+        if (vsSubMode === "death") {
+          showBanner(`💀 VS DEATHMATCH (${vsAiTier.toUpperCase()})`, "Last Bot Standing! Stars fuel ⚡ Shockwave!");
+        } else {
+          showBanner(`★ VS STAR RACE (${vsAiTier.toUpperCase()}) • ${vsTargetStars} ★`, "First to Target ★ or Last Bot Standing! Space = ⚡ Shockwave!");
+        }
+        showControlsToast(true);
+      }
+
+      const canvasEl = document.getElementById("game-canvas");
+      let touchStartX = 0;
+      let touchStartY = 0;
+      canvasEl.addEventListener("touchstart", (e) => {
+        ensureMusicStarted();
+        if (e.touches.length === 1) {
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+        }
+      }, { passive: true });
+      canvasEl.addEventListener("touchend", (e) => {
+        if (game.state !== "playing" || e.changedTouches.length !== 1) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.hypot(dx, dy) < 28) return;
+        if (controlsToast.classList.contains("show")) controlsToast.classList.remove("show");
+        if (Math.abs(dx) > Math.abs(dy)) game.movePlayer(dx > 0 ? "RIGHT" : "LEFT");
+        else game.movePlayer(dy > 0 ? "DOWN" : "UP");
+      }, { passive: true });
+      window.addEventListener("pointerdown", ensureMusicStarted, { once: true });
+
+      const codeMap = {
+        ArrowUp: "UP", KeyW: "UP",
+        ArrowDown: "DOWN", KeyS: "DOWN",
+        ArrowLeft: "LEFT", KeyA: "LEFT",
+        ArrowRight: "RIGHT", KeyD: "RIGHT",
+      };
+
+      window.addEventListener("keydown", (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        ensureMusicStarted();
+        if (e.code === "KeyP" && (game.state === "playing" || game.state === "paused")) {
+          e.preventDefault();
+          if (overlaySettings.classList.contains("hidden")) openSettings(true);
+          else resumeFromSettings();
+          return;
+        }
+        if (e.code === "Space") {
+          if (game.state === "playing") {
+            e.preventDefault();
+            if (controlsToast.classList.contains("show")) controlsToast.classList.remove("show");
+            game.triggerShockwave();
+          }
+          return;
+        }
+        const dir = codeMap[e.code];
+        if (dir) {
+          e.preventDefault();
+          if (controlsToast.classList.contains("show") && game.state === "playing") {
+            controlsToast.classList.remove("show");
+          }
+          if (!heldOrder.includes(dir)) heldOrder.push(dir);
+          game.setHeldDir(heldOrder[heldOrder.length - 1]);
+          if (!e.repeat) game.movePlayer(dir);
+        }
+      });
+
+      window.addEventListener("keyup", (e) => {
+        const dir = codeMap[e.code];
+        if (dir) {
+          const idx = heldOrder.indexOf(dir);
+          if (idx !== -1) heldOrder.splice(idx, 1);
+          game.setHeldDir(heldOrder.length ? heldOrder[heldOrder.length - 1] : null);
+        }
+      });
+
+      window.addEventListener("blur", () => {
+        heldOrder.length = 0;
+        game.setHeldDir(null);
+      });
+
+      document.getElementById("dp-up").addEventListener("click", () => { ensureMusicStarted(); dismissControlsToast(); game.movePlayer("UP"); });
+      document.getElementById("dp-down").addEventListener("click", () => { ensureMusicStarted(); dismissControlsToast(); game.movePlayer("DOWN"); });
+      document.getElementById("dp-left").addEventListener("click", () => { ensureMusicStarted(); dismissControlsToast(); game.movePlayer("LEFT"); });
+      document.getElementById("dp-right").addEventListener("click", () => { ensureMusicStarted(); dismissControlsToast(); game.movePlayer("RIGHT"); });
+      document.getElementById("dp-shock").addEventListener("click", () => { ensureMusicStarted(); dismissControlsToast(); game.triggerShockwave(); });
+      document.getElementById("hud-shock-pill").addEventListener("click", () => game.triggerShockwave());
+
+      // Home, Hangar (Skins & Pets) & Dedicated Mode Pages
+      document.getElementById("btn-mode-adv").addEventListener("click", () => {
+        const capLv = Math.min(progress.unlockedLevel || 1, window.GameLevels.TOTAL_CAMPAIGN_LEVELS);
+        selectedLevel = capLv;
+        startAdventure(capLv);
+      });
+      document.getElementById("btn-open-map").addEventListener("click", (e) => {
+        e.stopPropagation();
+        openAdventureMap();
+      });
+      document.getElementById("btn-mode-endless").addEventListener("click", startEndless);
+      document.getElementById("btn-mode-vs").addEventListener("click", openVsLobby);
+      function openSkinsHangar(returnTo) {
+        ensureMusicStarted();
+        skinsReturnTarget = returnTo;
+        previewSkinId = progress.equippedSkin || "cyan";
+        previewPetId = progress.equippedPet || "none";
+        game.applyPlayerSkin(previewSkinId);
+        game.applyPlayerPet(previewPetId);
+        game.setShowcaseMode(true);
+        renderSkinsGrid();
+        hideAllOverlays();
+        overlaySkins.classList.remove("hidden");
+      }
+
+      document.getElementById("btn-open-skins").addEventListener("click", () => openSkinsHangar("home"));
+      document.getElementById("btn-lobby-skins").addEventListener("click", () => openSkinsHangar("vs_lobby"));
+      document.getElementById("btn-close-skins").addEventListener("click", () => {
+        game.setShowcaseMode(false);
+        game.applyPlayerSkin(progress.equippedSkin || "cyan");
+        game.applyPlayerPet(progress.equippedPet || "none");
+        overlaySkins.classList.add("hidden");
+        if (skinsReturnTarget === "vs_lobby") {
+          refreshVsLobby();
+          overlayVsLobby.classList.remove("hidden");
+        } else {
+          game.resetHomeHero();
+          refreshHomeStats();
+          overlayHome.classList.remove("hidden");
+          homeMascot.setActive(true);
+        }
+      });
+      document.getElementById("btn-close-menu").addEventListener("click", () => {
+        overlayMenu.classList.add("hidden");
+        if (game.state === "menu") {
+          overlayHome.classList.remove("hidden");
+          homeMascot.setActive(true);
+        } else {
+          hudTop.classList.remove("hidden");
+          hudBottom.classList.remove("hidden");
+        }
+      });
+      document.getElementById("btn-close-vs-lobby").addEventListener("click", showHome);
+      document.getElementById("btn-start-vs-match").addEventListener("click", startVs);
+
+      function selectVsMode(mode) {
+        vsSubMode = mode === "death" ? "death" : "stars";
+        for (const c of document.querySelectorAll("[data-vs-mode]")) {
+          c.classList.toggle("active", c.dataset.vsMode === vsSubMode);
+        }
+        const isDeath = vsSubMode === "death";
+        document.getElementById("vs-target-wrap").style.opacity = isDeath ? "0.45" : "1";
+        document.getElementById("vs-rule-goal").textContent = isDeath
+          ? "💀 Knock Out Rival — Last Bot Standing!"
+          : "🏆 First to Target ★ or KO";
+      }
+
+      for (const chip of document.querySelectorAll("[data-vs-mode]")) {
+        chip.addEventListener("click", () => selectVsMode(chip.dataset.vsMode));
+      }
+      for (const chip of document.querySelectorAll("[data-ai]")) {
+        chip.addEventListener("click", () => {
+          vsAiTier = chip.dataset.ai;
+          for (const c of document.querySelectorAll("[data-ai]")) c.classList.toggle("active", c === chip);
+        });
+      }
+      for (const chip of document.querySelectorAll("[data-stars]")) {
+        chip.addEventListener("click", (e) => {
+          e.stopPropagation();
+          selectVsMode("stars");
+          vsTargetStars = Number(chip.dataset.stars) || 10;
+          for (const c of document.querySelectorAll("[data-stars]")) c.classList.toggle("active", c === chip);
+        });
+      }
+
+      // Settings, Pause & Top HUD Buttons
+      function toggleMuteAll() {
+        muted = !muted;
+        window.AudioFX.setMuted(muted);
+        progress.muted = muted;
+        window.CGWrapper.saveProgress(progress);
+        syncSettingsUI();
+      }
+
+      document.getElementById("btn-home-settings").addEventListener("click", () => {
+        overlayHome.classList.add("hidden");
+        openSettings(false);
+      });
+      document.getElementById("btn-mute").addEventListener("click", toggleMuteAll);
+      document.getElementById("btn-set-mute").addEventListener("click", toggleMuteAll);
+      document.getElementById("btn-set-cam").addEventListener("click", () => {
+        game.resetCamera();
+        window.AudioFX.hop();
+      });
+      document.getElementById("btn-pause").addEventListener("click", () => {
+        if (game.state === "playing" || game.state === "paused") {
+          openSettings(true);
+        }
+      });
+      document.getElementById("btn-quick-restart").addEventListener("click", restartActiveMatch);
+
+      document.getElementById("set-music-slider").addEventListener("input", (e) => {
+        const v = Number(e.target.value) / 100;
+        window.AudioFX.setMusicVolume(v);
+        progress.musicVolume = v;
+        document.getElementById("set-music-val").textContent = `${e.target.value}%`;
+        window.CGWrapper.saveProgress(progress);
+      });
+      document.getElementById("set-sfx-slider").addEventListener("input", (e) => {
+        const v = Number(e.target.value) / 100;
+        window.AudioFX.setSfxVolume(v);
+        progress.sfxVolume = v;
+        document.getElementById("set-sfx-val").textContent = `${e.target.value}%`;
+        window.CGWrapper.saveProgress(progress);
+      });
+
+      document.getElementById("btn-set-resume").addEventListener("click", resumeFromSettings);
+      document.getElementById("btn-set-restart").addEventListener("click", restartActiveMatch);
+      document.getElementById("btn-set-levels").addEventListener("click", () => {
+        overlaySettings.classList.add("hidden");
+        openAdventureMap();
+      });
+      document.getElementById("btn-set-home").addEventListener("click", showHome);
+      document.getElementById("btn-set-done").addEventListener("click", () => {
+        overlaySettings.classList.add("hidden");
+        overlayHome.classList.remove("hidden");
+      });
+
+      // Modal Buttons
+      document.getElementById("btn-play-current").addEventListener("click", () => startAdventure(selectedLevel));
+      document.getElementById("btn-next-level").addEventListener("click", () => {
+        const nextLv = game.levelCfg.level + 1;
+        if (nextLv % 2 === 1) {
+          window.CGWrapper.requestMidgameAd((m) => window.AudioFX.setAdMuted(m), () => startAdventure(nextLv));
+        } else {
+          startAdventure(nextLv);
+        }
+      });
+      document.getElementById("btn-win-replay").addEventListener("click", () => startAdventure(game.levelCfg.level));
+      document.getElementById("btn-win-home").addEventListener("click", showHome);
+      document.getElementById("btn-hud-home").addEventListener("click", showHome);
+      document.getElementById("btn-retry").addEventListener("click", () => {
+        const retryFn = game.gameMode === "endless" ? startEndless : () => startAdventure(game.levelCfg.level);
+        window.CGWrapper.requestMidgameAd((m) => window.AudioFX.setAdMuted(m), retryFn);
+      });
+      document.getElementById("btn-revive").addEventListener("click", () => {
+        window.CGWrapper.requestRewardedAd(
+          (m) => window.AudioFX.setAdMuted(m),
+          () => {
+            overlayDead.classList.add("hidden");
+            game.reviveWithShield();
+          },
+          () => {
+            spawnPopup(window.innerWidth / 2, window.innerHeight * 0.42, "Ad unavailable — use Retry!", "#fb7185");
+          }
+        );
+      });
+      document.getElementById("btn-dead-home").addEventListener("click", showHome);
+      document.getElementById("btn-vs-rematch").addEventListener("click", startVs);
+      document.getElementById("btn-vs-home").addEventListener("click", showHome);
+
+      window.CGWrapper.bindSettingsListener((sdkMuted) => {
+        muted = !!sdkMuted;
+        window.AudioFX.setMuted(muted);
+        syncSettingsUI();
+      });
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          window.AudioFX.setAdMuted(true);
+          if (game.state === "playing") {
+            openSettings(true);
+          }
+        } else {
+          window.AudioFX.setAdMuted(false);
+        }
+      });
+
+      function syncOrientationLock() {
+        const isTouch = navigator.maxTouchPoints > 0 || "ontouchstart" in window || window.matchMedia("(any-pointer: coarse)").matches;
+        const portrait = window.innerHeight > window.innerWidth && ((isTouch && window.innerWidth <= 920) || window.innerWidth <= 600);
+        document.getElementById("rotate-lock").classList.toggle("show", !!portrait);
+      }
+      window.addEventListener("resize", syncOrientationLock);
+      window.addEventListener("orientationchange", syncOrientationLock);
+      syncOrientationLock();
+
+      syncSettingsUI();
+      refreshHomeStats();
+      renderLevelGrid();
+      game.resetHomeHero();
+    })();
+  </script>
+</body>
+</html>
