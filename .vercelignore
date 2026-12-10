@@ -1,0 +1,8 @@
+*.py
+*.bat
+*.zip
+tests/
+web/
+poki_assets/
+crazygame/
+crazygame_build/
