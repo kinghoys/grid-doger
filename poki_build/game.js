@@ -391,6 +391,7 @@
       this.rival = this._makeActorState(8, 1);
 
       this.stars = [];
+      this.collectingStars = [];
       this.starsCollected = 0;
       this.rivalStars = 0;
       this.shieldPos = null;
@@ -402,6 +403,8 @@
       this.closeCallCooldown = 0;
       this.shockwaveCharges = 1;
       this.shockwaveRings = [];
+      this._pendingEnd = null;
+      this._endZoomTarget = null;
 
       this.drops = [];
       this.fires = [];
@@ -444,6 +447,8 @@
         fatigued: false,
         fallingPit: false,
         pitY: 0,
+        deathKnock: null,
+        tileChecked: true,
         queuedMove: null,
         pushCooldown: 0,
         landSquash: 0,
@@ -796,9 +801,15 @@
     }
 
     _resetPlayerPoseToCenter() {
+      this._pendingEnd = null;
+      this._endZoomTarget = null;
+      this.collectingStars = [];
       this.player.alive = true;
       this.player.fallingPit = false;
       this.player.pitY = 0;
+      this.player.deathKnock = null;
+      this.player.tileChecked = true;
+      this.player.invuln = 0;
       const centerCell = Math.floor(this.levelCfg.gridSize / 2);
       this.player.gx = centerCell;
       this.player.gy = centerCell;
@@ -809,6 +820,9 @@
       this.playerBot.group.position.set(wp.x, 0, wp.z);
       this.playerBot.group.rotation.set(0, 0, 0);
       this.playerBot.group.scale.set(1, 1, 1);
+      this.playerBot.group.visible = true;
+      this.playerBot.bodyPivot.rotation.set(0, 0, 0);
+      this.playerBot.bodyPivot.scale.set(1, 1, 1);
       this.playerBot.shieldBubble.visible = false;
       this._playBotAnim(this.playerBot, "Idle");
       if (this.playerBot.mixer) this.playerBot.mixer.update(0.25);
@@ -816,11 +830,15 @@
 
     resetHomeHero() {
       this.showcaseMode = false;
+      this._pendingEnd = null;
+      this._endZoomTarget = null;
+      this.heldDir = null;
       this.state = "menu";
       this.itemsGroup.visible = true;
       this.hazardsGroup.visible = false;
       this.rivalBot.group.visible = false;
       this._resetPlayerPoseToCenter();
+      this.resetCamera();
       this._applyWeatherVisuals("clear");
     }
 
@@ -1300,6 +1318,7 @@
       this._clearGroup(this.fxGroup);
 
       this.stars = [];
+      this.collectingStars = [];
       this.drops = [];
       this.fires = [];
       this.cannons = [];
@@ -1309,6 +1328,9 @@
       this.shockwaveRings = [];
       this.particles = [];
       this.tiles = [];
+      this._pendingEnd = null;
+      this._endZoomTarget = null;
+      this.heldDir = null;
 
       this.dropTimer = this.gameMode === "adventure" ? 2.25 : 1.65;
       this.tileFallTimer = this.gameMode === "adventure" ? 3.5 : 2.8;
@@ -1379,6 +1401,8 @@
       this.player.fromZ = this.player.toZ = wp.z;
       this.playerBot.group.position.set(wp.x, 0, wp.z);
       this.playerBot.group.rotation.set(0, 0, 0);
+      this.playerBot.bodyPivot.rotation.set(0, 0, 0);
+      this.playerBot.bodyPivot.scale.set(1, 1, 1);
       this.playerBot.group.visible = true;
       const curPet = BOT_PETS.find((p) => p.id === this.currentPetId);
       const startWithShield = !!(curPet && curPet.startShield);
@@ -1396,6 +1420,8 @@
         this.rival.fromZ = this.rival.toZ = rwp.z;
         this.rivalBot.group.position.set(rwp.x, 0, rwp.z);
         this.rivalBot.group.rotation.set(0, Math.PI, 0);
+        this.rivalBot.bodyPivot.rotation.set(0, 0, 0);
+        this.rivalBot.bodyPivot.scale.set(1, 1, 1);
         this.rivalBot.group.visible = true;
         this.rivalBot.shieldBubble.visible = false;
         this._playBotAnim(this.rivalBot, "Idle");
@@ -2154,10 +2180,10 @@
             other.gx = pushX;
             other.gy = pushY;
             other.moveT = 0;
+            other.tileChecked = false;
             this._playBotAnim(otherBot, "Jump");
             this._spawnBurst(pwp.x, pwp.z, isPlayer ? 0x38bdf8 : 0xf43f5e, 10);
             this._emitPopup(pushX, pushY, isPlayer ? "💥 SHOVE!" : "💥 BUMPED!", isPlayer ? "#38bdf8" : "#fb7185");
-            this._checkActorTileEvents(other, otherBot, !isPlayer);
           } else {
             const wp = this.gridToWorld(nx, ny);
             this._spawnBurst(wp.x, wp.z, 0xfbbf24, 8);
@@ -2198,6 +2224,7 @@
       actor.gx = nx;
       actor.gy = ny;
       actor.moveT = 0;
+      actor.tileChecked = false;
       actor.yaw = Math.atan2(actor.toX - actor.fromX, actor.toZ - actor.fromZ);
 
       this._playBotAnim(bot, "Jump");
@@ -2206,7 +2233,6 @@
         const skin = BOT_SKINS.find((s) => s.id === this.currentSkinId) || BOT_SKINS[0];
         this._spawnBurst(actor.fromX, actor.fromZ, skin.trailHex, 4);
       }
-      this._checkActorTileEvents(actor, bot, isPlayer);
       return true;
     }
 
@@ -2258,8 +2284,13 @@
       const starIdx = this.stars.findIndex((s) => s.x === gx && s.y === gy);
       if (starIdx !== -1) {
         const starObj = this.stars[starIdx];
-        this.itemsGroup.remove(starObj.mesh);
         this.stars.splice(starIdx, 1);
+        this.collectingStars.push({
+          mesh: starObj.mesh,
+          age: 0,
+          maxAge: 0.44,
+          startY: starObj.mesh.position.y,
+        });
 
         const wp = this.gridToWorld(gx, gy);
         this._spawnBurst(wp.x, wp.z, 0xfacc15, 16);
@@ -2358,55 +2389,105 @@
     }
 
     _endVsMatch(playerWon, reason) {
-      this.state = playerWon ? "won" : "dead";
+      if (this.state !== "playing") return;
+      this.state = "ending";
+      this.heldDir = null;
+      this.player.queuedMove = null;
+      this.rival.queuedMove = null;
       global.CGWrapper.gameplayStop();
+
+      const winActor = playerWon ? this.player : this.rival;
+      const winBot = playerWon ? this.playerBot : this.rivalBot;
       if (playerWon) {
         this.score += 350;
-        this._playBotAnim(this.playerBot, "Dance");
         global.AudioFX.levelWin();
         global.CGWrapper.happytime();
-      } else {
-        this._playBotAnim(this.rivalBot, "Dance");
       }
-      this.ui.onVsEnd(playerWon, reason, this.starsCollected, this.rivalStars, this.score);
+      if (winActor.alive && winActor.moveT >= 1.0) {
+        this._playBotAnim(winBot, "Dance");
+      }
+      this._endZoomTarget = Math.max(11.0, this.camDist - 2.0);
+      this._pendingEnd = {
+        type: "vs",
+        playerWon,
+        winActor: winActor.alive ? winActor : null,
+        winBot: winActor.alive ? winBot : null,
+        celebrated: winActor.alive && winActor.moveT >= 1.0,
+        timer: 1.05,
+        args: [playerWon, reason, this.starsCollected, this.rivalStars, this.score],
+      };
       this._syncUI();
     }
 
     _killActor(actor, bot, isPlayer, isFire, reason) {
       if (!actor.alive || this.state !== "playing") return;
       actor.alive = false;
-      this.shakeTime = 0.42;
-      this.hitStopTimer = 0.065;
-      if (this.ui.onFlash) this.ui.onFlash(isFire ? "rgba(249, 115, 22, 0.30)" : "rgba(244, 63, 94, 0.28)");
+      actor.invuln = 0;
+      actor.queuedMove = null;
+      if (isPlayer) this.heldDir = null;
+      bot.group.visible = true;
+      this.shakeTime = 0.45;
+      this.hitStopTimer = 0.045;
+      if (this.ui.onFlash) this.ui.onFlash(isFire ? "rgba(249, 115, 22, 0.34)" : "rgba(244, 63, 94, 0.32)");
       bot.shieldBubble.visible = false;
       this._playBotAnim(bot, "Death");
-      if (this.tiles[actor.gy]?.[actor.gx]?.state === "fallen") {
+
+      const wp = this.gridToWorld(actor.gx, actor.gy);
+      const isPit = this.tiles[actor.gy]?.[actor.gx]?.state === "fallen";
+      if (isPit) {
         actor.fallingPit = true;
+      } else {
+        actor.deathKnock = {
+          age: 0,
+          dur: 0.44,
+          startX: bot.group.position.x,
+          startZ: bot.group.position.z,
+          startY: bot.group.position.y,
+          vx: -Math.sin(actor.yaw || 0) * 1.15,
+          vz: -Math.cos(actor.yaw || 0) * 1.15,
+          spinSide: isPlayer ? 0.24 : -0.24,
+        };
       }
       global.AudioFX.die(isFire);
-      const wp = this.gridToWorld(actor.gx, actor.gy);
-      this._spawnBurst(wp.x, wp.z, isFire ? 0xf97316 : 0xef4444, 18);
+      this._spawnBurst(wp.x, wp.z, isFire ? 0xf97316 : 0xef4444, 22);
+      if (isPlayer) {
+        this._emitPopup(actor.gx, actor.gy, isFire ? "🔥 BURNED!" : (isPit ? "🕳️ FELL!" : "💥 WIPED OUT!"), "#fb7185");
+      } else {
+        this._emitPopup(actor.gx, actor.gy, "💥 RIVAL KO!", "#34d399");
+      }
 
       if (this.gameMode === "vs_ai") {
         this._endVsMatch(!isPlayer, reason);
         return;
       }
 
-      this.state = "dead";
+      this.state = "ending";
       global.CGWrapper.gameplayStop();
-      this.ui.onGameOver(reason, this.levelCfg.level, this.score, {
-        gameMode: this.gameMode,
-        wave: this.endlessWave,
-        starsCollected: this.starsCollected,
-      });
+      this._endZoomTarget = Math.max(10.5, this.camDist - 2.0);
+      this._pendingEnd = {
+        type: "dead",
+        timer: 0.95,
+        args: [
+          reason,
+          this.levelCfg.level,
+          this.score,
+          {
+            gameMode: this.gameMode,
+            wave: this.endlessWave,
+            starsCollected: this.starsCollected,
+          },
+        ],
+      };
       this._syncUI();
     }
 
     _winLevel() {
-      this.state = "won";
+      if (this.state !== "playing") return;
+      this.state = "ending";
+      this.heldDir = null;
+      this.player.queuedMove = null;
       for (const s of this.stars) this.itemsGroup.remove(s.mesh);
       this.stars = [];
-      this._playBotAnim(this.playerBot, "Dance");
       global.AudioFX.levelWin();
       global.CGWrapper.gameplayStop();
 
@@ -2419,11 +2500,45 @@
       if (this.levelCfg.level % 5 === 0) {
         global.CGWrapper.happytime();
       }
-      this.ui.onLevelWin(this.levelCfg.level, this.score, medals, this.starsCollected);
+      if (this.player.moveT >= 1.0) {
+        this._playBotAnim(this.playerBot, "Dance");
+        const wp = this.gridToWorld(this.player.gx, this.player.gy);
+        this._spawnBurst(wp.x, wp.z, 0xfacc15, 22);
+        this._emitPopup(this.player.gx, this.player.gy, "★ LEVEL CLEAR!", "#34d399");
+      }
+      this._endZoomTarget = Math.max(10.5, this.camDist - 2.4);
+      this._pendingEnd = {
+        type: "win",
+        winActor: this.player,
+        winBot: this.playerBot,
+        celebrated: this.player.moveT >= 1.0,
+        timer: 1.05,
+        args: [this.levelCfg.level, this.score, medals, this.starsCollected],
+      };
+      this._syncUI();
+    }
+
+    _finishPendingEnd() {
+      const pend = this._pendingEnd;
+      if (!pend) return;
+      this._pendingEnd = null;
+      if (pend.type === "win") {
+        this.state = "won";
+        this.ui.onLevelWin(...pend.args);
+      } else if (pend.type === "vs") {
+        this.state = pend.playerWon ? "won" : "dead";
+        this.ui.onVsEnd(...pend.args);
+      } else {
+        this.state = "dead";
+        this.ui.onGameOver(...pend.args);
+      }
       this._syncUI();
     }
 
     reviveWithShield() {
+      this._pendingEnd = null;
+      this._endZoomTarget = null;
+      this.resetCamera();
       let safe = this.tiles[this.player.gy]?.[this.player.gx];
       if (!safe || safe.state !== "solid" || this.fires.some((f) => f.x === safe.x && f.y === safe.y)) {
         safe = this._randomFreeCell(0);
@@ -2439,10 +2554,17 @@
       this.player.alive = true;
       this.player.fallingPit = false;
       this.player.pitY = 0;
+      this.player.deathKnock = null;
+      this.player.tileChecked = true;
+      this.player.moveT = 1;
       this.player.hasShield = true;
       this.player.stamina = 100;
       this.player.fatigued = false;
       this.player.invuln = 1.6;
+      this.playerBot.group.rotation.set(0, 0, 0);
+      this.playerBot.bodyPivot.rotation.set(0, 0, 0);
+      this.playerBot.bodyPivot.scale.set(1, 1, 1);
+      this.playerBot.group.visible = true;
       this.playerBot.shieldBubble.visible = true;
       this._playBotAnim(this.playerBot, "Idle");
 
@@ -2863,19 +2985,116 @@
         p.mesh.scale.set(sc, sc, sc);
       }
 
+      for (let i = this.collectingStars.length - 1; i >= 0; i--) {
+        const cs = this.collectingStars[i];
+        cs.age += dt;
+        const p = Math.min(1, cs.age / cs.maxAge);
+        if (p >= 1) {
+          this.itemsGroup.remove(cs.mesh);
+          this.collectingStars.splice(i, 1);
+          continue;
+        }
+        const easeOut = 1 - Math.pow(1 - p, 2);
+        cs.mesh.position.y = cs.startY + easeOut * 1.55;
+        if (cs.mesh.children[0]) cs.mesh.children[0].rotation.y += dt * 15;
+        const sc = p < 0.32 ? 1 + p * 1.1 : Math.max(0.01, 1.35 * (1 - (p - 0.32) / 0.68));
+        cs.mesh.scale.setScalar(sc);
+      }
+
       for (const [actor, bot] of [[this.player, this.playerBot], [this.rival, this.rivalBot]]) {
         if (actor.fallingPit) {
           actor.pitY -= 9.5 * dt;
           bot.group.position.y = actor.pitY;
           bot.group.rotation.x += dt * 4;
+        } else if (actor.deathKnock) {
+          const dk = actor.deathKnock;
+          dk.age = Math.min(dk.dur, dk.age + dt);
+          const f = dk.age / dk.dur;
+          const easeOut = 1 - Math.pow(1 - f, 2);
+          bot.group.position.x = dk.startX + dk.vx * 0.45 * easeOut;
+          bot.group.position.z = dk.startZ + dk.vz * 0.45 * easeOut;
+          bot.group.position.y = dk.startY * (1 - easeOut) + Math.sin(f * Math.PI) * 0.34;
+          bot.bodyPivot.rotation.x = -0.68 * easeOut;
+          bot.bodyPivot.rotation.z = dk.spinSide * easeOut;
         }
       }
 
       if (this.state === "playing") {
         this._updatePlaying(dt, now);
+      } else if (this.state === "ending") {
+        this._updateEnding(dt, now);
       }
 
       this.renderer.render(this.scene, this.camera);
+    }
+
+    _applyActorHopPose(actor, bot, dt) {
+      if (actor.landSquash > 0) {
+        actor.landSquash = Math.max(0, actor.landSquash - dt * 7.5);
+      }
+      const sq = actor.landSquash || 0;
+      bot.bodyPivot.scale.set(1 + sq * 0.14, 1 - sq * 0.16, 1 + sq * 0.14);
+
+      const t = actor.moveT;
+      const ease = t * t * (3 - 2 * t);
+      const bx = actor.fromX + (actor.toX - actor.fromX) * ease;
+      const bz = actor.fromZ + (actor.toZ - actor.fromZ) * ease;
+      const arc = Math.sin(t * Math.PI);
+      const hop = arc * 0.36;
+      bot.group.position.set(bx, hop, bz);
+      bot.bodyPivot.rotation.x = arc * 0.14;
+
+      let diff = actor.yaw - bot.group.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      bot.group.rotation.y += diff * Math.min(1, dt * 14);
+    }
+
+    _updateEnding(dt, now) {
+      const pend = this._pendingEnd;
+      if (!pend) return;
+
+      if (this._endZoomTarget !== null) {
+        this.camDist += (this._endZoomTarget - this.camDist) * Math.min(1, dt * 3.4);
+        this._updateCamera();
+      }
+
+      if (pend.winActor && pend.winBot) {
+        const wa = pend.winActor;
+        const wb = pend.winBot;
+        if (wa.moveT < 1.0) {
+          wa.moveT = Math.min(1.0, wa.moveT + dt / 0.15);
+          this._applyActorHopPose(wa, wb, dt);
+        } else {
+          if (!pend.celebrated) {
+            pend.celebrated = true;
+            wa.landSquash = 1.0;
+            this._applyActorHopPose(wa, wb, dt);
+            this._playBotAnim(wb, "Dance");
+            const wp = this.gridToWorld(wa.gx, wa.gy);
+            this._spawnBurst(wp.x, wp.z, 0xfacc15, 22);
+            this._emitPopup(
+              wa.gx,
+              wa.gy,
+              pend.type === "vs" ? (pend.playerWon ? "🏆 VICTORY!" : "🤖 AI WINS!") : "★ LEVEL CLEAR!",
+              pend.type === "vs" && !pend.playerWon ? "#fb7185" : "#34d399"
+            );
+          } else {
+            if (wa.landSquash > 0) {
+              wa.landSquash = Math.max(0, wa.landSquash - dt * 7.5);
+              const sq = wa.landSquash;
+              wb.bodyPivot.scale.set(1 + sq * 0.14, 1 - sq * 0.16, 1 + sq * 0.14);
+            }
+            wb.bodyPivot.rotation.x = 0;
+            wb.group.position.y = Math.abs(Math.sin(now * 0.008)) * 0.16;
+          }
+        }
+      }
+
+      pend.timer -= dt;
+      if (pend.timer <= 0) {
+        this._finishPendingEnd();
+      }
     }
 
     _updateActorAnim(actor, bot, isPlayer, dt, now, hopDur) {
@@ -2899,6 +3118,14 @@
       const prevT = actor.moveT;
       if (actor.moveT < 1.0) {
         actor.moveT = Math.min(1.0, actor.moveT + dt / hopDur);
+        if (!actor.tileChecked && actor.moveT >= 0.85) {
+          actor.tileChecked = true;
+          this._checkActorTileEvents(actor, bot, isPlayer);
+          if (this.state !== "playing" || !actor.alive) {
+            if (actor.alive) this._applyActorHopPose(actor, bot, dt);
+            return;
+          }
+        }
         if (prevT < 1.0 && actor.moveT >= 1.0) {
           const nextDir = actor.queuedMove || (isPlayer && this.state === "playing" ? this.heldDir : null);
           actor.queuedMove = null;
@@ -2910,25 +3137,7 @@
           }
         }
       }
-      if (actor.landSquash > 0) {
-        actor.landSquash = Math.max(0, actor.landSquash - dt * 7.5);
-      }
-      const sq = actor.landSquash || 0;
-      bot.bodyPivot.scale.set(1 + sq * 0.14, 1 - sq * 0.16, 1 + sq * 0.14);
-
-      const t = actor.moveT;
-      const ease = t * t * (3 - 2 * t);
-      const bx = actor.fromX + (actor.toX - actor.fromX) * ease;
-      const bz = actor.fromZ + (actor.toZ - actor.fromZ) * ease;
-      const arc = Math.sin(t * Math.PI);
-      const hop = arc * 0.36;
-      bot.group.position.set(bx, hop, bz);
-      bot.bodyPivot.rotation.x = arc * 0.14;
-
-      let diff = actor.yaw - bot.group.rotation.y;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      bot.group.rotation.y += diff * Math.min(1, dt * 14);
+      this._applyActorHopPose(actor, bot, dt);
     }
 
     _updatePlaying(dt, now) {
