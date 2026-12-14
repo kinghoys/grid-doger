@@ -70,35 +70,46 @@
     const isFire = kind === "fire";
     const isBolt = kind === "lightning";
     const glow = isBolt
-      ? "rgba(56, 189, 248, 0.65)"
+      ? "rgba(56, 189, 248, 0.72)"
       : isFire
-      ? "rgba(255, 95, 0, 0.65)"
-      : "rgba(239, 68, 68, 0.50)";
+      ? "rgba(255, 95, 0, 0.74)"
+      : "rgba(239, 68, 68, 0.62)";
 
-    const g = ctx.createRadialGradient(128, 128, 10, 128, 128, 122);
+    const g = ctx.createRadialGradient(128, 128, 12, 128, 128, 124);
     g.addColorStop(0, glow);
+    g.addColorStop(0.75, isBolt ? "rgba(14,165,233,0.22)" : isFire ? "rgba(234,88,12,0.26)" : "rgba(220,38,38,0.22)");
     g.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = g;
-    ctx.fillRect(8, 8, 240, 240);
+    ctx.fillRect(4, 4, 248, 248);
 
-    ctx.strokeStyle = isBolt ? "#7dd3fc" : isFire ? "#fb923c" : "#f87171";
-    ctx.lineWidth = 10;
-    ctx.setLineDash([28, 14]);
-    ctx.strokeRect(16, 16, 224, 224);
-    ctx.setLineDash([]);
+    // Crisp outer perimeter outline + bright corner brackets for instant peripheral readability
+    ctx.strokeStyle = isBolt ? "#7dd3fc" : isFire ? "#fb923c" : "#ff4d6d";
+    ctx.lineWidth = 14;
+    ctx.strokeRect(11, 11, 234, 234);
+
+    ctx.strokeStyle = isBolt ? "#e0f2fe" : isFire ? "#fef08a" : "#ffe4e6";
+    ctx.lineWidth = 6;
+    const cLen = 42;
+    for (const [cx, cy, sx, sy] of [[12, 12, 1, 1], [244, 12, -1, 1], [12, 244, 1, -1], [244, 244, -1, -1]]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + sx * cLen, cy);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx, cy + sy * cLen);
+      ctx.stroke();
+    }
 
     ctx.beginPath();
-    ctx.moveTo(128, 56);
-    ctx.lineTo(196, 182);
-    ctx.lineTo(60, 182);
+    ctx.moveTo(128, 60);
+    ctx.lineTo(192, 180);
+    ctx.lineTo(64, 180);
     ctx.closePath();
     ctx.lineWidth = 10;
     ctx.strokeStyle = isBolt ? "#e0f2fe" : isFire ? "#fef08a" : "#fecaca";
     ctx.fillStyle = isBolt
-      ? "rgba(14, 165, 233, 0.8)"
+      ? "rgba(14, 165, 233, 0.85)"
       : isFire
-      ? "rgba(234, 88, 12, 0.84)"
-      : "rgba(220, 38, 38, 0.72)";
+      ? "rgba(234, 88, 12, 0.88)"
+      : "rgba(220, 38, 38, 0.80)";
     ctx.fill();
     ctx.stroke();
 
@@ -615,7 +626,60 @@
       this.warnNormalTex = makeWarningTex("normal");
       this.warnFireTex = makeWarningTex("fire");
       this.warnBoltTex = makeWarningTex("lightning");
+      this.warnPlaneGeo = new THREE.PlaneGeometry(0.92, 0.92);
+      this.warnEdgeGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.92, 0.92, 0.014));
+      this.warnRingGeo = new THREE.RingGeometry(0.35, 0.44, 24);
       this.tileTopTex = makeTileTopTex();
+    }
+
+    _createTileWarning(wx, wz, kind, yOffset = 0.022) {
+      const tex = kind === "lightning"
+        ? this.warnBoltTex
+        : (kind === "fire" ? this.warnFireTex : this.warnNormalTex);
+      const baseHex = kind === "lightning" ? 0x38bdf8 : (kind === "fire" ? 0xf97316 : 0xff3b5c);
+
+      const warn = new THREE.Mesh(
+        this.warnPlaneGeo,
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.95, depthWrite: false })
+      );
+      warn.rotation.x = -Math.PI / 2;
+      warn.position.set(wx, yOffset, wz);
+
+      const edgeMat = new THREE.LineBasicMaterial({ color: baseHex, transparent: true, opacity: 0.96 });
+      const edgeOutline = new THREE.LineSegments(this.warnEdgeGeo, edgeMat);
+      edgeOutline.position.z = 0.01;
+      warn.add(edgeOutline);
+
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: baseHex,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+      });
+      const innerRing = new THREE.Mesh(this.warnRingGeo, ringMat);
+      innerRing.position.z = 0.015;
+      warn.add(innerRing);
+
+      warn.userData = { baseHex, edgeOutline, edgeMat, innerRing, ringMat };
+      return warn;
+    }
+
+    _updateTileWarning(warn, frac, now) {
+      const ud = warn && warn.userData;
+      if (!ud || !ud.innerRing) return;
+      const ringScale = 0.16 + frac * 0.88;
+      ud.innerRing.scale.set(ringScale, ringScale, 1);
+
+      const imminent = frac <= 0.24;
+      const flash = imminent && Math.floor(now / 65) % 2 === 0;
+      const outlineHex = flash ? 0xffffff : (frac <= 0.48 && ud.baseHex === 0xff3b5c ? 0xff1e42 : ud.baseHex);
+      ud.edgeMat.color.setHex(outlineHex);
+      ud.ringMat.color.setHex(flash ? 0xfef08a : outlineHex);
+      ud.edgeMat.opacity = imminent ? 1.0 : (0.72 + (1 - frac) * 0.28);
+      const edgeScale = imminent && flash ? 1.04 : 1.0;
+      ud.edgeOutline.scale.set(edgeScale, edgeScale, 1);
+      warn.material.opacity = imminent ? (flash ? 1.0 : 0.85) : 0.92;
     }
 
     _createBotActor(ringHex, isRival) {
@@ -1921,17 +1985,7 @@
         g.position.set(pos.x, 6.0, pos.z);
         this.hazardsGroup.add(g);
 
-        const warn = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.90, 0.90),
-          new THREE.MeshBasicMaterial({
-            map: isFireMeteor ? this.warnFireTex : this.warnNormalTex,
-            transparent: true,
-            opacity: 0.94,
-            depthWrite: false,
-          })
-        );
-        warn.rotation.x = -Math.PI / 2;
-        warn.position.set(pos.x, 0.02, pos.z);
+        const warn = this._createTileWarning(pos.x, pos.z, isFireMeteor ? "fire" : "normal", 0.022);
         this.hazardsGroup.add(warn);
 
         const shadowDisc = new THREE.Mesh(
@@ -1992,12 +2046,7 @@
       const pick = candidates[Math.floor(Math.random() * Math.min(5, candidates.length))];
       const pos = this.gridToWorld(pick.x, pick.y);
 
-      const warn = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.92, 0.92),
-        new THREE.MeshBasicMaterial({ map: this.warnBoltTex, transparent: true, opacity: 0.96, depthWrite: false })
-      );
-      warn.rotation.x = -Math.PI / 2;
-      warn.position.set(pos.x, 0.025, pos.z);
+      const warn = this._createTileWarning(pos.x, pos.z, "lightning", 0.025);
       this.hazardsGroup.add(warn);
 
       this.lightningStrikes.push({
@@ -2005,6 +2054,7 @@
         wx: pos.x, wz: pos.z,
         warn,
         timer: 1.25,
+        maxTime: 1.25,
         boltMesh: null,
         flashTimer: 0,
       });
@@ -3190,8 +3240,7 @@
         const frac = Math.max(0, d.timer / d.maxTime);
         d.group.position.y = 0.15 + frac * 5.8;
         d.body.rotation.y += dt * 1.9;
-        const wp = 0.85 + Math.sin(now * 0.018) * 0.10;
-        d.warn.scale.set(wp, wp, 1);
+        this._updateTileWarning(d.warn, frac, now);
         d.shadowDisc.scale.setScalar(0.5 + (1 - frac) * 0.65);
         d.shadowDisc.material.opacity = 0.15 + (1 - frac) * 0.45;
 
@@ -3354,8 +3403,8 @@
         const l = this.lightningStrikes[i];
         if (!l.boltMesh) {
           l.timer -= dt;
-          const s = 0.85 + Math.sin(now * 0.025) * 0.12;
-          l.warn.scale.set(s, s, 1);
+          const frac = Math.max(0, l.timer / (l.maxTime || 1.25));
+          this._updateTileWarning(l.warn, frac, now);
           if (l.timer <= 0) {
             this.hazardsGroup.remove(l.warn);
             const bolt = createJaggedBoltMesh(l.wx, l.wz);
